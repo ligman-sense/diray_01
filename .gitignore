@@ -1,0 +1,30 @@
+# Local IDE, SDK, and Gradle state
+*.iml
+.idea/
+.gradle/
+.kotlin/
+local.properties
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+.DS_Store
+
+# Generated web and backend output
+node_modules/
+dist/
+playwright-report/
+test-results/
+journal-demo.json
+
+# Credentials, private keys, and local TLS material
+.env
+.env.*
+!.env.example
+.journal-tls/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
