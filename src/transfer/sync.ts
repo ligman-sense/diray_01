@@ -1,4 +1,4 @@
-import { db } from "../data/db";
+import { db, flushEntries } from "../data/db";
 import type { Entry } from "../data/types";
 import { exportArchive, readArchive, type Archive } from "./archive";
 import { openFile, sealFile } from "../data/crypto";
@@ -129,6 +129,7 @@ function combine<T extends { id: string }>(local: T[], remote: T[]) {
 }
 export async function sync(provider: SyncProvider, password: string) {
   if (password.length < 8) throw Error("A sync password is required");
+  await flushEntries();
   const previous = await db.sync.get(provider.id);
   const local: Archive = await db.transaction(
     "r",

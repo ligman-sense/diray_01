@@ -35,6 +35,9 @@
   font: 700 1.55rem var(--serif);
   padding: var(--space-1);
 }
+.app-icon {
+  border-radius: 22%;
+}
 .side-links {
   display: grid;
   gap: var(--space-1);

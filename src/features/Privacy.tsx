@@ -164,7 +164,7 @@ export function PrivacyGate({
       </div>
       {obscure && settings.privacyBlur && (
         <section className="privacy-cover" aria-label="Journal content hidden">
-          <img src="/journal.svg" width={64} height={64} alt="Journal" />
+          <img className="app-icon" src="/icon-192.png" width={64} height={64} alt="Journal" />
         </section>
       )}
     </>

@@ -77,7 +77,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </a>
       <aside className="sidebar">
         <div className="brand">
-          <img src="/journal.svg" alt="" width="36" height="36" />
+          <img className="app-icon" src="/icon-192.png" alt="" width="36" height="36" />
           <span>Journal</span>
         </div>
         <Button

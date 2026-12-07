@@ -28,7 +28,7 @@ export default function Onboarding({ settings }: { settings: Settings }) {
   return (
     <section className="welcome">
       <div className="card stack">
-        <img src="/journal.svg" width={58} height={58} alt="" />
+        <img className="app-icon" src="/icon-192.png" width={58} height={58} alt="" />
         <p className="eyebrow">Journal · {step + 1} of 3</p>
         <h1>
           {

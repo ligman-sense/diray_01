@@ -20,6 +20,28 @@ npm run preview
 
 Open the URL printed by Vite. For production, deploy `dist/` at the root of an HTTPS origin and route navigation requests to `index.html`. Give the service worker time to finish its first install before going offline. See [Vite's Node requirements](https://vite.dev/guide/).
 
+## Open Journal on your phone over Wi-Fi
+
+Use a trusted home network with both devices connected. The host serves only `dist/`; the sync API is separate. Keep this terminal and the PC running while the phone opens Journal for the first time.
+
+In PowerShell, from `journal-web`, replace the example address with the PC’s Wi-Fi IPv4 address:
+
+```powershell
+npm ci
+npm run build
+$env:JOURNAL_HOST = '192.168.1.20'
+npm run cert:lan -- $env:JOURNAL_HOST
+$env:JOURNAL_TLS_CERT = '.journal-tls/server-cert.pem'
+$env:JOURNAL_TLS_KEY = '.journal-tls/server-key.pem'
+npm run serve
+```
+
+Transfer only `.journal-tls/journal-phone.cer` to the phone and install it as a trusted CA certificate. On iPhone, also enable full trust for the certificate in Settings → General → About → Certificate Trust Settings. Then open the HTTPS address printed by the server and install Journal from your browser menu. Keep both private keys on the PC. [Apple certificate trust instructions](https://support.apple.com/en-ie/102390)
+
+Windows Firewall or guest Wi-Fi client isolation may prevent the phone from reaching the PC. Keep inbound access restricted to the Private firewall profile and local subnet. The HTTPS origin has its own journal storage. To move existing entries from localhost, use a password-protected ZIP export and import it at the new address.
+
+For private access outside the Wi-Fi network, the same server can listen on its default loopback address behind Tailscale Serve. Use `npm run serve` with the LAN environment variables unset, then run `tailscale serve --bg http://127.0.0.1:4180` in an elevated Windows terminal on an authenticated tailnet. [Tailscale Serve setup](https://tailscale.com/docs/reference/tailscale-cli/serve)
+
 ## Use Journal
 
 - Complete the three onboarding screens, then start writing. Entries save locally as you type. Add files with the attachment picker, by dropping them onto the editor, or by pasting an image.
@@ -50,6 +72,17 @@ The Journal JSON envelope has `schemaVersion: 1` and arrays for `entries`, `tags
 Encrypted exports append `.journalenc`. The binary envelope starts with the eight ASCII bytes `JOURNAL1`, then a 16-byte salt, a 12-byte IV, and AES-256-GCM ciphertext with its authentication tag. The password is derived with PBKDF2-HMAC-SHA256 and 600,000 iterations. Use JSON or ZIP for restorable encrypted backups.
 
 ## Sync setup
+
+### MongoDB Atlas
+
+1. Put your existing environment file in `backend/.env`, or point `DOTENV_CONFIG_PATH` to it. The backend reads `MONGODB_URI`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, and `PORT`. Configure the Atlas network access list for the machine running the API. Keep the MongoDB connection string and JWT secrets on that machine.
+2. Set `CORS_ORIGIN` to the exact origin serving Journal, for example `http://localhost:4173` for preview. Then run `npm install` and `npm run dev` from `backend/`. The root Docker Compose file runs a local MongoDB container and overrides `MONGODB_URI`; use the direct backend command or deploy the backend separately for Atlas.
+3. Open Settings → Data → Sync → MongoDB Atlas. Set the Journal API URL, such as `http://localhost:3000`, or the HTTPS URL of your deployed API. You can set a default with `VITE_JOURNAL_API_URL` in `journal-web/.env.local`.
+4. Enter your existing **Journal API** email and password, or choose **Create sync account and sync** once. Enter a separate archive password and choose **Sync now**. Use the same sync account and archive password on each device.
+
+The API stores one encrypted archive per account in MongoDB. The archive includes entries, attachments, labels, and templates. Conditional writes detect when another device updated the archive first. The current upload limit is 12 MiB per encrypted archive, and a host can impose a lower limit. Sync credentials are kept in memory while the Sync screen is open, and the archive password is never sent to the API.
+
+### Other storage providers
 
 - **Local folder** uses File System Access in supported Chromium browsers. Choose the same synced folder on each device.
 - **WebDAV** uses HTTPS and requires the server to allow your Journal origin, GET and PUT requests, authorization and conditional headers, and ETag exposure through CORS. Use a folder and app password limited to Journal.
