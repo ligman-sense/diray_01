@@ -1,0 +1,330 @@
+import { expect, test, type Page } from "@playwright/test";
+async function setup(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Theme").selectOption("light");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Open journal" }).click();
+  await expect(
+    page.getByRole("heading", { name: "A moment for yourself." }),
+  ).toBeVisible();
+}
+test("onboarding, entry, attachment, reload, search and export", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await setup(page);
+  await page.getByRole("button", { name: "Write an entry" }).click();
+  await page.getByRole("textbox", { name: "Entry title" }).fill("Harbor notes");
+  await page
+    .getByRole("textbox", { name: "Journal text" })
+    .fill("The lavender market was quiet.");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Saved" }),
+  ).toBeVisible();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Add attachment" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "memo.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Keep this memory."),
+  });
+  await expect(page.getByRole("button", { name: "memo.txt" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("textbox", { name: "Journal text" })).toHaveText(
+    "The lavender market was quiet.",
+  );
+  await expect(page.getByRole("button", { name: "memo.txt" })).toBeVisible();
+  await page.goto("/search");
+  await page
+    .getByRole("searchbox", { name: "Search journal" })
+    .fill("lavender");
+  await expect(page.getByRole("link", { name: /Harbor notes/ })).toBeVisible();
+  await page.goto("/export");
+  await page.getByLabel("File format").selectOption("zip");
+  const result = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download export" }).click();
+  expect((await result).suggestedFilename()).toBe("journal.zip");
+  expect(errors).toEqual([]);
+});
+test("app lock hides entries and verifies the PIN", async ({ page }) => {
+  await setup(page);
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Privacy", exact: true }).click();
+  await page.getByRole("button", { name: "Set password or PIN" }).click();
+  await page.getByLabel("Password or PIN", { exact: true }).fill("420764");
+  await page.getByLabel("Confirm password or PIN").fill("420764");
+  await page.getByRole("button", { name: "Enable lock" }).click();
+  await page.getByRole("button", { name: "Lock now" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Journal is locked" }),
+  ).toBeVisible();
+  await page.getByLabel("Password or PIN").fill("420765");
+  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("didn’t match");
+  await page.getByLabel("Password or PIN").fill("420764");
+  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible();
+});
+test("installed shell works when offline", async ({ page, context }) => {
+  await setup(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect
+    .poll(() => page.evaluate(() => !!navigator.serviceWorker.controller))
+    .toBe(true);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "A moment for yourself." }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Write an entry" }).click();
+  await page
+    .getByRole("textbox", { name: "Entry title" })
+    .fill("Offline entry");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Saved" }),
+  ).toBeVisible();
+});
+const screens = [
+  ["today", "/"],
+  ["calendar", "/calendar"],
+  ["timeline", "/timeline"],
+  ["map", "/map"],
+  ["gallery", "/gallery"],
+  ["memories", "/memories"],
+  ["search", "/search"],
+  ["stats", "/stats"],
+  ["settings", "/settings"],
+  ["export", "/export"],
+  ["import", "/import"],
+  ["sync", "/sync"],
+  ["design", "/design"],
+];
+for (const theme of ["light", "dark"] as const)
+  test("capture " + theme + " screens", async ({ page }, info) => {
+    test.setTimeout(110000);
+    await page.clock.setFixedTime(new Date("2026-12-07T12:00:00Z"));
+    await setup(page);
+    await page.goto("/demo");
+    await page.getByRole("button", { name: "Add demo entries" }).click();
+    await expect(
+      page.getByRole("link", { name: /First light at the harbor/ }),
+    ).toBeVisible();
+    await page.goto("/settings");
+    await page
+      .getByRole("combobox", { name: "Theme", exact: true })
+      .selectOption(theme);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    for (const [name, path] of screens) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(info.project.name === "mobile" ? 360 : 1280);
+      await page.screenshot({
+        path: info.outputPath(theme + "-" + name + ".png"),
+        animations: "disabled",
+        fullPage: true,
+      });
+      if (
+        [
+          "today",
+          "calendar",
+          "timeline",
+          "gallery",
+          "settings",
+          "stats",
+        ].includes(name)
+      ) {
+        await expect(page).toHaveScreenshot(theme + "-" + name + ".png", {
+          animations: "disabled",
+          maxDiffPixelRatio: 0.015,
+        });
+      }
+    }
+    await page.goto("/entry/demo-0");
+    await expect(
+      page.getByRole("textbox", { name: "Entry title" }),
+    ).toHaveValue("First light at the harbor");
+    await page.screenshot({
+      path: info.outputPath(theme + "-editor.png"),
+      animations: "disabled",
+      fullPage: true,
+    });
+    await expect(page).toHaveScreenshot(theme + "-editor.png", {
+      animations: "disabled",
+      maxDiffPixelRatio: 0.015,
+    });
+  });
+
+test("encrypted vault protects private fields and restores entry and attachment after reload", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.getByRole("button", { name: "Write an entry" }).click();
+  await page.getByRole("textbox", { name: "Entry title" }).fill("Cipher diary");
+  await page
+    .getByRole("textbox", { name: "Journal text" })
+    .fill("This sentence belongs inside the vault.");
+  const path = new URL(page.url()).pathname;
+  const media = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(
+      new File(["Sensitive attachment"], "private.txt", { type: "text/plain" }),
+    );
+    return data;
+  });
+  await page
+    .locator("article.editor")
+    .dispatchEvent("drop", { dataTransfer: media });
+  await media.dispose();
+  await expect(page.getByRole("button", { name: "private.txt" })).toBeVisible();
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Privacy", exact: true }).click();
+  await page.getByRole("button", { name: "Enable encrypted vault" }).click();
+  await page
+    .getByLabel("Vault password", { exact: true })
+    .fill("journal-secret-demo-2031");
+  await page
+    .getByLabel("Confirm vault password")
+    .fill("journal-secret-demo-2031");
+  await page.getByRole("button", { name: "Encrypt journal" }).click();
+  await expect(
+    page.getByText("Vault encrypted", { exact: true }),
+  ).toBeVisible();
+  const tables = await page.evaluate(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("journal-private");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await Promise.all(
+        ["entries", "attachments"].map(
+          (name) =>
+            new Promise<Record<string, unknown>[]>((resolve, reject) => {
+              const request = database
+                .transaction(name)
+                .objectStore(name)
+                .getAll();
+              request.onsuccess = () =>
+                resolve(request.result as Record<string, unknown>[]);
+              request.onerror = () => reject(request.error);
+            }),
+        ),
+      );
+    } finally {
+      database.close();
+    }
+  });
+  expect(tables[0][0]).toHaveProperty("journalCipher");
+  expect(tables[0][0]).not.toHaveProperty("plainText");
+  expect(tables[1][0]).not.toHaveProperty("blob");
+  await page.goto(path);
+  await expect(
+    page.getByRole("heading", { name: "Unlock encrypted journal" }),
+  ).toBeVisible();
+  await page.getByLabel("Vault password").fill("journal-secret-demo-2031");
+  await page.getByRole("button", { name: "Unlock vault" }).click();
+  await expect(page.getByRole("textbox", { name: "Entry title" })).toHaveValue(
+    "Cipher diary",
+  );
+  await expect(page.getByRole("button", { name: "private.txt" })).toBeVisible();
+  await page
+    .getByRole("textbox", { name: "Journal text" })
+    .fill("Edited after unlock.");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Saved" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Back to today" }).click();
+  await expect(page.getByRole("link", { name: /Cipher diary/ })).toBeVisible();
+});
+
+test("exports documents and restores a ZIP backup into a fresh journal", async ({
+  page,
+  browser,
+}, info) => {
+  test.setTimeout(60000);
+  await setup(page);
+  await page.getByRole("button", { name: "Write an entry" }).click();
+  await page
+    .getByRole("textbox", { name: "Entry title" })
+    .fill("Portable journal");
+  await page
+    .getByRole("textbox", { name: "Journal text" })
+    .fill("A page I can keep.");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Saved" }),
+  ).toBeVisible();
+  await page.goto("/export");
+  let zipPath = "";
+  for (const format of ["pdf", "docx", "html", "txt", "json", "zip"]) {
+    await page
+      .getByRole("combobox", { name: "File format" })
+      .selectOption(format);
+    const result = page.waitForEvent("download", { timeout: 8000 });
+    await page.getByRole("button", { name: "Download export" }).click();
+    const download = await result;
+    expect(download.suggestedFilename()).toBe("journal." + format);
+    expect(await download.failure()).toBeNull();
+    if (format === "zip") {
+      zipPath = info.outputPath("backup.zip");
+      await download.saveAs(zipPath);
+    }
+  }
+  const other = await browser.newContext();
+  try {
+    const fresh = await other.newPage();
+    await fresh.goto(new URL("/", page.url()).href);
+    await fresh.getByRole("button", { name: "Continue" }).click();
+    await fresh.getByRole("button", { name: "Continue" }).click();
+    await fresh.getByRole("button", { name: "Open journal" }).click();
+    await expect(
+      fresh.getByRole("heading", { name: "A moment for yourself." }),
+    ).toBeVisible();
+    await fresh.goto(new URL("/import", page.url()).href);
+    await fresh
+      .getByRole("combobox", { name: "Source" })
+      .selectOption("journal");
+    await fresh.getByLabel("Journal files").setInputFiles(zipPath);
+    await fresh.getByRole("button", { name: "Preview import" }).click();
+    await expect(
+      fresh.getByRole("heading", { name: "Import preview" }),
+    ).toBeVisible();
+    await fresh.getByRole("button", { name: "Import entries" }).click();
+    await expect(
+      fresh.getByRole("status").filter({ hasText: "1 entries imported" }),
+    ).toBeVisible();
+    await fresh.goto(new URL("/timeline", page.url()).href);
+    await expect(
+      fresh.getByRole("link", { name: /Portable journal/ }),
+    ).toBeVisible();
+  } finally {
+    await other.close().catch(() => {});
+  }
+});
+test("layout stays within tablet and wide desktop viewports", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name === "mobile",
+    "Desktop emulation provides deterministic viewport widths",
+  );
+  await setup(page);
+  for (const width of [768, 1920]) {
+    await page.setViewportSize({ width, height: 960 });
+    for (const path of ["/", "/calendar", "/search", "/settings"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+    }
+  }
+});

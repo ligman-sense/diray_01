@@ -1,0 +1,128 @@
+.editor {
+  max-width: calc(var(--writing-width) + 72px);
+  width: 100%;
+  margin: auto;
+  min-width: 0;
+}
+.editor-title {
+  font: 600 clamp(1.8rem, 5vw, 3.1rem)/1.2 var(--serif);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  padding: var(--space-2);
+  width: 100%;
+}
+.writing {
+  padding: 0;
+  min-height: 250px;
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+.tiptap {
+  min-height: 250px;
+  padding: var(--space-5);
+  font-family: var(--writing-font), var(--serif);
+  font-size: var(--writing-size);
+  line-height: var(--writing-spacing);
+  overflow-wrap: anywhere;
+}
+.tiptap p {
+  margin-bottom: 0.75em;
+}
+.tiptap ul,
+.tiptap ol {
+  padding-left: 1.5em;
+}
+.tiptap ul {
+  list-style: disc;
+}
+.tiptap ol {
+  list-style: decimal;
+}
+.tiptap ul[data-type="taskList"] {
+  list-style: none;
+  padding: 0;
+}
+.tiptap ul[data-type="taskList"] li {
+  display: flex;
+  gap: var(--space-2);
+}
+.tiptap:has(> p:only-child > br.ProseMirror-trailingBreak):before {
+  content: attr(data-placeholder);
+  color: var(--muted);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+.toolbar {
+  padding: var(--space-1) var(--space-2);
+  background: var(--paper);
+  border-radius: var(--radius-sm);
+  border-top: 1px solid var(--line);
+}
+.toolbar input[type="color"] {
+  width: 30px;
+  height: 22px;
+}
+.drawing {
+  width: 100%;
+  touch-action: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+}
+.media-large {
+  width: 100%;
+  max-height: 65dvh;
+  object-fit: contain;
+}
+.media-tile .button {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.media-tile audio {
+  width: 100%;
+}
+@media (max-width: 767px) {
+  .writing .toolbar {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    flex-wrap: nowrap;
+    overflow: auto;
+  }
+  .editor .tiptap {
+    padding: var(--space-4);
+  }
+}
+
+.editor-title {
+  field-sizing: content;
+  min-height: 1.5em;
+  resize: none;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+}
+.writing .toolbar .button.icon {
+  flex: 0 0 44px;
+}
+.mood-row {
+  column-gap: var(--space-1);
+}
+.mood-row span {
+  flex-basis: 100%;
+}
+.mood-row button[aria-pressed="true"] svg {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+@media (max-width: 767px) {
+  .writing .toolbar {
+    scrollbar-width: thin;
+    overscroll-behavior-x: contain;
+  }
+  .editor-title {
+    font-size: 2rem;
+  }
+}
