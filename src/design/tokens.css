@@ -1,7 +1,102 @@
 @import "tailwindcss";
-:root{color-scheme:light;--canvas:#f6f3ec;--paper:#fcfaf5;--raised:#fffcf6;--subtle:#ede9df;--ink:#242a23;--muted:#61665a;--line:#dcd8cb;--accent:#24483f;--accent-ink:#fcfaf5;--accent-soft:#e0ebe2;--danger:#a43a3a;--success:#356249;--warning:#805219;--focus:#547a67;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-8:32px;--space-10:40px;--space-12:48px;--space-16:64px;--text-xs:.75rem;--text-sm:.875rem;--text-md:1rem;--text-lg:1.25rem;--text-xl:1.65rem;--text-display:clamp(2.3rem,5vw,4.3rem);--radius-sm:8px;--radius-md:14px;--radius-lg:24px;--radius-full:999px;--border:1px;--shadow-sm:0 2px 6px #25241708;--shadow-lg:0 18px 60px #201d1a29;--z-nav:4;--z-float:8;--z-dialog:20;--z-toast:30;--duration:190ms;--ease:cubic-bezier(.22,.7,.28,1);--ui:"Inter Variable",system-ui,sans-serif;--serif:"Lora Variable",Georgia,serif}
-:root[data-theme=dark],.theme-dark{color-scheme:dark;--canvas:#171c19;--paper:#202723;--raised:#252e28;--subtle:#303832;--ink:#efeee3;--muted:#b4bcb1;--line:#3b463e;--accent:#acd2b8;--accent-ink:#172c21;--accent-soft:#293d31;--danger:#ffb5ae;--success:#a6d5b8;--warning:#f2c584;--focus:#afd6bb;--shadow-lg:0 18px 60px #0d1113a0}
-:root[data-accent=plum]{--accent:#654375;--accent-soft:#eee3f0} :root[data-theme=dark][data-accent=plum]{--accent:#dbc2ea;--accent-soft:#43354e}
-:root[data-accent=ocean]{--accent:#2d5279;--accent-soft:#e0eaf6} :root[data-theme=dark][data-accent=ocean]{--accent:#b5d1f4;--accent-soft:#2a3c53}
-:root[data-accent=clay]{--accent:#804735;--accent-soft:#f2e3db} :root[data-theme=dark][data-accent=clay]{--accent:#edbeaa;--accent-soft:#503a30}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+:root,
+.theme-light {
+  color-scheme: light;
+  --canvas: #f6f3ec;
+  --paper: #fcfaf5;
+  --raised: #fffcf6;
+  --subtle: #ede9df;
+  --ink: #242a23;
+  --muted: #61665a;
+  --line: #dcd8cb;
+  --accent: #24483f;
+  --accent-ink: #fcfaf5;
+  --accent-soft: #e0ebe2;
+  --danger: #a43a3a;
+  --success: #356249;
+  --warning: #805219;
+  --focus: #547a67;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.65rem;
+  --text-display: clamp(2.3rem, 5vw, 4.3rem);
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 24px;
+  --radius-full: 999px;
+  --border: 1px;
+  --shadow-sm: 0 2px 6px #25241708;
+  --shadow-lg: 0 18px 60px #201d1a29;
+  --z-nav: 4;
+  --z-float: 8;
+  --z-dialog: 20;
+  --z-toast: 30;
+  --duration: 190ms;
+  --ease: cubic-bezier(0.22, 0.7, 0.28, 1);
+  --ui: "Inter Variable", system-ui, sans-serif;
+  --serif: "Lora Variable", Georgia, serif;
+}
+:root[data-theme="dark"],
+.theme-dark {
+  color-scheme: dark;
+  --canvas: #171c19;
+  --paper: #202723;
+  --raised: #252e28;
+  --subtle: #303832;
+  --ink: #efeee3;
+  --muted: #b4bcb1;
+  --line: #3b463e;
+  --accent: #acd2b8;
+  --accent-ink: #172c21;
+  --accent-soft: #293d31;
+  --danger: #ffb5ae;
+  --success: #a6d5b8;
+  --warning: #f2c584;
+  --focus: #afd6bb;
+  --shadow-lg: 0 18px 60px #0d1113a0;
+}
+:root[data-accent="plum"] {
+  --accent: #654375;
+  --accent-soft: #eee3f0;
+}
+:root[data-theme="dark"][data-accent="plum"] {
+  --accent: #dbc2ea;
+  --accent-soft: #43354e;
+}
+:root[data-accent="ocean"] {
+  --accent: #2d5279;
+  --accent-soft: #e0eaf6;
+}
+:root[data-theme="dark"][data-accent="ocean"] {
+  --accent: #b5d1f4;
+  --accent-soft: #2a3c53;
+}
+:root[data-accent="clay"] {
+  --accent: #804735;
+  --accent-soft: #f2e3db;
+}
+:root[data-theme="dark"][data-accent="clay"] {
+  --accent: #edbeaa;
+  --accent-soft: #503a30;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
