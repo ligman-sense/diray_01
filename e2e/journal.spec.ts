@@ -108,6 +108,7 @@ const screens = [
 for (const theme of ["light", "dark"] as const)
   test("capture " + theme + " screens", async ({ page }, info) => {
     test.setTimeout(110000);
+    await page.clock.setFixedTime(new Date("2026-12-07T12:00:00Z"));
     await setup(page);
     await page.goto("/demo");
     await page.getByRole("button", { name: "Add demo entries" }).click();
@@ -131,6 +132,21 @@ for (const theme of ["light", "dark"] as const)
         animations: "disabled",
         fullPage: true,
       });
+      if (
+        [
+          "today",
+          "calendar",
+          "timeline",
+          "gallery",
+          "settings",
+          "stats",
+        ].includes(name)
+      ) {
+        await expect(page).toHaveScreenshot(theme + "-" + name + ".png", {
+          animations: "disabled",
+          maxDiffPixelRatio: 0.015,
+        });
+      }
     }
     await page.goto("/entry/demo-0");
     await expect(
@@ -140,6 +156,10 @@ for (const theme of ["light", "dark"] as const)
       path: info.outputPath(theme + "-editor.png"),
       animations: "disabled",
       fullPage: true,
+    });
+    await expect(page).toHaveScreenshot(theme + "-editor.png", {
+      animations: "disabled",
+      maxDiffPixelRatio: 0.015,
     });
   });
 

@@ -41,7 +41,7 @@ Use Settings → Data → Add demo entries to populate the app without replacing
 | `npm run e2e`                     | Test onboarding, editing, attachments, search, export, offline reload, lock, and screenshots on desktop and mobile |
 | `npm run format`                  | Format sources with Prettier                                                                                       |
 
-Playwright writes light and dark screen captures and failure traces to `test-results/`.
+Playwright writes light and dark screen captures and failure traces to `test-results/`. It compares the main screens with committed Windows Chromium baselines. To generate baselines for another operating system or approve an intentional visual change, run `npm run e2e -- --update-snapshots` and review the updated images.
 
 ## Archive format
 
