@@ -5,12 +5,19 @@ This repository contains two local-first diary apps and their optional sync API.
 | Folder | Project |
 | --- | --- |
 | [`journal-web/`](journal-web/) | Journal, an installable React web app. See its [setup and private HTTPS guide](journal-web/README.md). |
-| [`app/`](app/) | My Diary, a native Android app using Compose and Room. |
+| [`journal-android/`](journal-android/) | VB Diary Android APK with the bundled web interface. |
+| [`app/`](app/) | My Diary, the older native Android app using Compose and Room. |
 | [`backend/`](backend/) | Express and MongoDB API. Journal can use it as an optional encrypted archive sync provider. |
 
 The apps store entries on each device and work without a server account.
 
-## Run the Android app
+## Build the Journal Android APK
+
+Install the web dependencies with `npm ci` from `journal-web/`. From the repository root, run `./gradlew :journal-android:assembleDebug` (Windows: `.\gradlew.bat :journal-android:assembleDebug`). The APK is `journal-android/build/outputs/apk/debug/journal-android-debug.apk`.
+
+The VB Diary APK bundles the React interface and runs offline under `com.example.journal`. One entry is kept per date. Existing entries for the same date are combined, and attachments are retained. The calendar uses day/month/year display, and new days save after you enter body text. Android Journal and the browser have separate storage. To transfer entries, export a ZIP from the browser and import it in the APK. Android document exports are limited to 16 MiB per file. Browser-dependent features such as folder sync, OAuth, passkeys, notifications, microphone and location permissions are not configured in the Android shell.
+
+## Run the older native My Diary app
 
 1. Open this folder in Android Studio and allow Gradle sync to finish.
 2. Use an API 35+ emulator (the app minimum is API 26).

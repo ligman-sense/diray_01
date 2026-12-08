@@ -1,15 +1,8 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { Route, Routes, useNavigate, useSearchParams } from "react-router-dom";
 import { useLiveQuery } from "dexie-react-hooks";
 import Dexie, { type Table } from "dexie";
-import {
-  attachFiles,
-  db,
-  expireTrash,
-  getSettings,
-  newEntry,
-  saveEntry,
-} from "./data/db";
+import { db, reconcileDays, getSettings, newEntry } from "./data/db";
 import { localDate, localTime, paragraph, type Settings } from "./data/types";
 import { notify } from "./data/ui";
 import { Shell } from "./features/Shell";
@@ -38,9 +31,6 @@ const Memories = lazy(() =>
 );
 const Stats = lazy(() =>
   import("./features/Views").then((m) => ({ default: m.Stats })),
-);
-const Trash = lazy(() =>
-  import("./features/Views").then((m) => ({ default: m.Trash })),
 );
 const MapView = lazy(() => import("./features/MapView"));
 const SettingsPage = lazy(() => import("./features/SettingsPage"));
@@ -88,12 +78,17 @@ function SharedItem() {
         plainText: shared.text,
         contentJSON: paragraph(shared.text),
       };
-      if (!(await db.entries.get(id))) await saveEntry(entry, {});
-      if (
-        shared.files.length &&
-        (await db.attachments.where("entryId").equals(id).count()) === 0
-      )
-        await attachFiles(entry, shared.files);
+      const sharedFiles = shared.files.map((file, i) => ({
+        id: id + "-" + i,
+        entryId: id,
+        blob: file,
+        name: file.name,
+        type: file.type,
+        size: file.size,
+        order: i,
+        createdAt: entry.createdAt,
+      }));
+      await reconcileDays([entry], sharedFiles);
       await inbox.shares.delete(id);
       void nav("/entry/" + id, { replace: true });
     })()
@@ -104,12 +99,37 @@ function SharedItem() {
   }, [id, failed, nav]);
   return null;
 }
-function Reminders({ settings }: { settings: Settings }) {
+function DailyEntries({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   useEffect(() => {
-    void expireTrash().catch(() =>
-      notify("Couldn’t clear expired trash", () => location.reload()),
-    );
+    let active = true;
+    void reconcileDays()
+      .then(() => {
+        if (active) setState("ready");
+      })
+      .catch(() => {
+        if (active) setState("error");
+      });
+    return () => {
+      active = false;
+    };
   }, []);
+  if (state === "loading")
+    return (
+      <section className="welcome">
+        <div className="skeleton" aria-label="Opening diary" />
+      </section>
+    );
+  if (state === "error")
+    return (
+      <section className="welcome stack">
+        <p>Couldn’t open your diary.</p>
+        <Button onClick={() => location.reload()}>Retry</Button>
+      </section>
+    );
+  return children;
+}
+function Reminders({ settings }: { settings: Settings }) {
   useEffect(() => {
     if (!settings.reminder && !settings.memories) return;
     async function show(title: string, body: string, tag: string) {
@@ -202,63 +222,63 @@ export default function App() {
       {!settings.onboarded ? (
         <Onboarding settings={settings} />
       ) : (
-        <Shell>
-          <SharedItem />
-          <Reminders settings={settings} />
-          <Suspense
-            fallback={
-              <div className="page">
-                <div className="skeleton" aria-label="Loading" />
-              </div>
-            }
-          >
-            <Routes>
-              <Route path="/" element={<Today settings={settings} />} />
-              <Route path="/new" element={<NewEntry settings={settings} />} />
-              <Route
-                path="/entry/:id"
-                element={<Editor settings={settings} />}
-              />
-              <Route
-                path="/calendar"
-                element={<Calendar settings={settings} />}
-              />
-              <Route
-                path="/timeline"
-                element={<Timeline settings={settings} />}
-              />
-              <Route
-                path="/search"
-                element={<Timeline search settings={settings} />}
-              />
-              <Route path="/gallery" element={<Gallery />} />
-              <Route path="/map" element={<MapView />} />
-              <Route path="/memories" element={<Memories />} />
-              <Route path="/stats" element={<Stats />} />
-              <Route
-                path="/settings"
-                element={<SettingsPage settings={settings} />}
-              />
-              <Route path="/trash" element={<Trash />} />
-              <Route path="/demo" element={<Demo />} />
-              <Route path="/export" element={<ExportPage />} />
-              <Route path="/import" element={<ImportPage />} />
-              <Route path="/sync" element={<SyncPage />} />
-              <Route path="/design" element={<Guide />} />
-              <Route
-                path="*"
-                element={
-                  <section className="page stack">
-                    <h1>Page unavailable</h1>
-                    <Button onClick={() => location.assign("/")}>
-                      Back to today
-                    </Button>
-                  </section>
-                }
-              />
-            </Routes>
-          </Suspense>
-        </Shell>
+        <DailyEntries>
+          <Shell>
+            <SharedItem />
+            <Reminders settings={settings} />
+            <Suspense
+              fallback={
+                <div className="page">
+                  <div className="skeleton" aria-label="Loading" />
+                </div>
+              }
+            >
+              <Routes>
+                <Route path="/" element={<Calendar settings={settings} />} />
+                <Route path="/new" element={<NewEntry settings={settings} />} />
+                <Route
+                  path="/day/:date"
+                  element={<NewEntry settings={settings} />}
+                />
+                <Route path="/today" element={<Today settings={settings} />} />
+                <Route
+                  path="/entry/:id"
+                  element={<Editor settings={settings} />}
+                />
+                <Route
+                  path="/calendar"
+                  element={<Calendar settings={settings} />}
+                />
+                <Route path="/timeline" element={<Timeline />} />
+                <Route path="/search" element={<Timeline search />} />
+                <Route path="/gallery" element={<Gallery />} />
+                <Route path="/map" element={<MapView />} />
+                <Route path="/memories" element={<Memories />} />
+                <Route path="/stats" element={<Stats />} />
+                <Route
+                  path="/settings"
+                  element={<SettingsPage settings={settings} />}
+                />
+                <Route path="/demo" element={<Demo />} />
+                <Route path="/export" element={<ExportPage />} />
+                <Route path="/import" element={<ImportPage />} />
+                <Route path="/sync" element={<SyncPage />} />
+                <Route path="/design" element={<Guide />} />
+                <Route
+                  path="*"
+                  element={
+                    <section className="page stack">
+                      <h1>Page unavailable</h1>
+                      <Button onClick={() => location.assign("/")}>
+                        Back to today
+                      </Button>
+                    </section>
+                  }
+                />
+              </Routes>
+            </Suspense>
+          </Shell>
+        </DailyEntries>
       )}
     </PrivacyGate>
   );

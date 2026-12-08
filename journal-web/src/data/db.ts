@@ -1,4 +1,5 @@
 import Dexie, { type Table } from "dexie";
+import { combineDays } from "./days";
 import { installVault } from "./vault";
 import {
   defaults,
@@ -65,6 +66,12 @@ export function saveEntry(entry: Entry, patch: Partial<Entry>) {
     .then(() =>
       db.transaction("rw", db.entries, async () => {
         const current = await db.entries.get(entry.id);
+        const day = await db.entries
+          .where("date")
+          .equals(patch.date ?? entry.date)
+          .first();
+        if (day && day.id !== entry.id)
+          throw new Error("This date already has an entry.");
         await db.entries.put({
           ...entry,
           ...current,
@@ -110,12 +117,13 @@ export function newEntry(
 export async function attachFiles(entry: Entry, files: File[]) {
   await db.transaction("rw", db.entries, db.attachments, async () => {
     const current = await db.entries.get(entry.id);
+    if (!current) throw new Error("Write something before adding attachments.");
     const existing = await db.attachments
       .where("entryId")
       .equals(entry.id)
       .toArray();
     const start = Math.max(-1, ...existing.map((file) => file.order)) + 1;
-    await db.entries.put({ ...entry, ...current, updatedAt: Date.now() });
+    await db.entries.put({ ...current, updatedAt: Date.now() });
     await db.attachments.bulkAdd(
       files.map((file, i) => ({
         id: crypto.randomUUID(),
@@ -130,23 +138,62 @@ export async function attachFiles(entry: Entry, files: File[]) {
     );
   });
 }
-export async function purge(ids: string[]) {
-  await db.transaction("rw", db.entries, db.attachments, db.sync, async () => {
-    const state = await db.sync.get("tombstones");
-    await db.sync.put({
-      id: "tombstones",
-      cursor: 0,
-      conflicts: [],
-      deletedIds: [...new Set([...(state?.deletedIds ?? []), ...ids])],
-    });
-    await db.attachments.where("entryId").anyOf(ids).delete();
-    await db.entries.bulkDelete(ids);
+
+export function reconcileDays(
+  incoming: Entry[] = [],
+  files: Attachment[] = [],
+) {
+  return db.transaction("rw", db.entries, db.attachments, db.sync, async () => {
+    const local = await db.entries.toArray();
+    const old = await db.sync.get("day-aliases");
+    const knownAliases = new Map(
+      (old?.conflicts ?? []).map(
+        (alias) => alias.split(":") as [string, string],
+      ),
+    );
+    const all = new Map(local.map((entry) => [entry.id, entry]));
+    for (const entry of incoming) {
+      const current =
+        all.get(entry.id) ?? all.get(knownAliases.get(entry.id) ?? "");
+      if (!current || entry.updatedAt > current.updatedAt)
+        all.set(entry.id, entry);
+    }
+    const merged = combineDays([...all.values()], []);
+    const additions = new Map(files.map((file) => [file.id, file]));
+    for (const from of merged.aliases.keys()) {
+      const attached = await db.attachments
+        .where("entryId")
+        .equals(from)
+        .toArray();
+      for (const file of attached) additions.set(file.id, file);
+    }
+    const existing = new Map(local.map((entry) => [entry.id, entry]));
+    await db.entries.bulkPut(
+      merged.entries.filter((entry) => {
+        const previous = existing.get(entry.id);
+        return !previous || JSON.stringify(entry) !== JSON.stringify(previous);
+      }),
+    );
+    const ids = new Set(merged.entries.map((entry) => entry.id));
+    await db.attachments.bulkPut(
+      [...additions.values()].flatMap((file) => {
+        const entryId =
+          merged.aliases.get(file.entryId) ??
+          knownAliases.get(file.entryId) ??
+          file.entryId;
+        return ids.has(entryId) ? [{ ...file, entryId }] : [];
+      }),
+    );
+    await db.entries.bulkDelete([...merged.aliases.keys()]);
+    if (merged.aliases.size)
+      await db.sync.put({
+        id: "day-aliases",
+        cursor: 0,
+        conflicts: [
+          ...(old?.conflicts ?? []),
+          ...[...merged.aliases].map(([from, to]) => from + ":" + to),
+        ],
+      });
+    return merged;
   });
-}
-export async function expireTrash() {
-  const ids = await db.entries
-    .where("deletedAt")
-    .below(Date.now() - 30 * 86400000)
-    .primaryKeys();
-  if (ids.length) await purge(ids);
 }

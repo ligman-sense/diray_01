@@ -131,12 +131,10 @@ export default function Demo() {
         };
       });
       const media = await Promise.all(
-        entries
-          .slice(0, 4)
-          .map(async (entry, index) => ({
-            entry,
-            blob: await samplePhoto(index),
-          })),
+        entries.slice(0, 4).map(async (entry, index) => ({
+          entry,
+          blob: await samplePhoto(index),
+        })),
       );
       await db.transaction(
         "rw",
@@ -147,10 +145,18 @@ export default function Demo() {
           for (const tag of tags)
             if (!(await db.tags.get(tag.id))) await db.tags.add(tag);
           for (const entry of entries)
-            if (!(await db.entries.get(entry.id))) await db.entries.add(entry);
+            if (
+              !(await db.entries.get(entry.id)) &&
+              !(await db.entries.where("date").equals(entry.date).count())
+            )
+              await db.entries.add(entry);
           for (const { entry, blob } of media) {
             const id = entry.id + "-art";
-            if (blob && !(await db.attachments.get(id)))
+            if (
+              blob &&
+              (await db.entries.get(entry.id)) &&
+              !(await db.attachments.get(id))
+            )
               await db.attachments.add({
                 id,
                 entryId: entry.id,

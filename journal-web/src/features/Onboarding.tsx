@@ -19,7 +19,7 @@ export default function Onboarding({ settings }: { settings: Settings }) {
   async function finish(write: boolean) {
     try {
       await updateSettings({ onboarded: true });
-      if (write) void nav("/new");
+      if (write) void nav("/calendar?choose=1");
       void navigator.storage?.persist?.().catch(() => {});
     } catch {
       setError(true);
@@ -28,8 +28,14 @@ export default function Onboarding({ settings }: { settings: Settings }) {
   return (
     <section className="welcome">
       <div className="card stack">
-        <img className="app-icon" src="/icon-192.png" width={58} height={58} alt="" />
-        <p className="eyebrow">Journal · {step + 1} of 3</p>
+        <img
+          className="app-icon"
+          src="/icon-192.png"
+          width={58}
+          height={58}
+          alt=""
+        />
+        <p className="eyebrow">VB Diary · {step + 1} of 3</p>
         <h1>
           {
             ["A place for your days.", "Make it yours.", "A private space."][

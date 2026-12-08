@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   BookOpen,
   ChevronLeft,
@@ -22,8 +22,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const reduced = useReducedMotion();
   const [online, setOnline] = useState(navigator.onLine);
   const [query, setQuery] = useState("");
-  const editing = pathname.startsWith("/entry/");
-  const active = routes.find((r) => r.path === pathname);
+  const editing =
+    pathname.startsWith("/entry/") || pathname.startsWith("/day/");
+  const active = routes.find(
+    (r) => r.path === (pathname === "/calendar" ? "/" : pathname),
+  );
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
     window.addEventListener("online", update);
@@ -43,7 +46,7 @@ export function Shell({ children }: { children: ReactNode }) {
       }
       if (event.key === "Enter" && event.shiftKey) {
         event.preventDefault();
-        void nav("/new");
+        void nav("/calendar?choose=1");
       }
       if (event.key.toLowerCase() === "f" && event.shiftKey) {
         event.preventDefault();
@@ -77,13 +80,19 @@ export function Shell({ children }: { children: ReactNode }) {
       </a>
       <aside className="sidebar">
         <div className="brand">
-          <img className="app-icon" src="/icon-192.png" alt="" width="36" height="36" />
-          <span>Journal</span>
+          <img
+            className="app-icon"
+            src="/icon-192.png"
+            alt=""
+            width="36"
+            height="36"
+          />
+          <span>VB Diary</span>
         </div>
         <Button
           variant="primary"
           className="side-new"
-          onClick={() => void nav("/new")}
+          onClick={() => void nav("/calendar?choose=1")}
         >
           <Plus />
           <span>{t("New entry")}</span>
@@ -119,13 +128,13 @@ export function Shell({ children }: { children: ReactNode }) {
             </span>
             {editing && (
               <IconButton
-                label="Back to today"
+                label="Back to calendar"
                 icon={ChevronLeft}
                 onClick={() => void nav("/")}
               />
             )}
             <span className="top-title">
-              {editing ? "Entry" : active ? t(active.label) : "Journal"}
+              {editing ? "Entry" : active ? t(active.label) : "VB Diary"}
             </span>
           </div>
           <div className="row">
@@ -145,23 +154,24 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <main id="main" tabIndex={-1}>
-          <AnimatePresence initial={false} mode="wait">
             <motion.div
-              key={pathname.startsWith("/entry/") ? "entry" : pathname}
+              key={
+                pathname.startsWith("/entry/") || pathname.startsWith("/day/")
+                  ? "entry"
+                  : pathname
+              }
               initial={reduced ? false : { opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={reduced ? undefined : { opacity: 0 }}
               transition={{ duration: reduced ? 0 : 0.16 }}
             >
               {children}
             </motion.div>
-          </AnimatePresence>
         </main>
       </div>
       {!editing && (
         <>
           <nav className="mobile-nav" aria-label="Main sections">
-            {[0, 1, 2, 6, 8].map((i) => {
+            {[0, 1, 2, 5, 7].map((i) => {
               const { path, label, icon: Icon } = routes[i];
               return (
                 <NavLink end key={path} to={path}>
@@ -175,7 +185,7 @@ export function Shell({ children }: { children: ReactNode }) {
             variant="primary"
             className="mobile-new"
             aria-label="New entry"
-            onClick={() => void nav("/new")}
+            onClick={() => void nav("/calendar?choose=1")}
           >
             <Plus />
           </Button>
@@ -195,9 +205,9 @@ export function Shell({ children }: { children: ReactNode }) {
           />
           <div className="command-list stack">
             {[
-              { path: "/new", label: "New entry", icon: Plus },
+              { path: "/calendar?choose=1", label: "New entry", icon: Plus },
               ...routes,
-              ...["Export", "Import", "Sync", "Trash"].map((label) => ({
+              ...["Export", "Import", "Sync"].map((label) => ({
                 path: "/" + label.toLowerCase(),
                 label,
                 icon: BookOpen,

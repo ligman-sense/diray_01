@@ -1,3 +1,4 @@
+import { displayDate } from "../data/days";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import L from "leaflet";
@@ -102,7 +103,9 @@ export default function MapView() {
             {located.slice(0, 100).map((e) => (
               <div className="row spread" key={e.id}>
                 <span>{e.location?.name}</span>
-                <Link to={"/entry/" + e.id}>{e.title || e.date}</Link>
+                <Link to={"/entry/" + e.id}>
+                  {e.title || displayDate(e.date)}
+                </Link>
               </div>
             ))}
           </section>

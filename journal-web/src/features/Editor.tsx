@@ -18,7 +18,6 @@ import {
   ListOrdered,
   ListTodo,
   Link2,
-  Clock3,
   Maximize,
   Paperclip,
   Mic,
@@ -33,11 +32,9 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { attachFiles, db, newEntry, saveEntry } from "../data/db";
+import { attachFiles, db, flushEntries, newEntry, saveEntry } from "../data/db";
 import {
   builtinTemplates,
-  localDate,
-  localTime,
   moveDay,
   wordCount,
   type Attachment,
@@ -47,6 +44,8 @@ import {
 import { notify, useUI } from "../data/ui";
 import { Button, IconButton, Input, Modal, Select } from "../design/ui";
 import EntryContext from "../integrations/EntryContext";
+import { dayPath, displayDate } from "../data/days";
+import { download } from "../transfer/download";
 import "./editor.css";
 const extensions = [
   StarterKit.configure({ link: { openOnClick: false } }),
@@ -86,9 +85,15 @@ export function AttachmentMedia({
   if (file.type.startsWith("audio/"))
     return <audio src={url} controls preload="none" />;
   return (
-    <a className="button secondary" href={url} download={file.name}>
+    <Button
+      onClick={() =>
+        void download(file.blob, file.name).catch(() =>
+          notify("Couldn’t save the attachment"),
+        )
+      }
+    >
       Download {file.name}
-    </a>
+    </Button>
   );
 }
 function Drawing({
@@ -182,46 +187,78 @@ function Drawing({
 export function NewEntry({ settings }: { settings: Settings }) {
   const [params] = useSearchParams();
   const nav = useNavigate();
+  const { date } = useParams();
+  const requested = date ?? params.get("date");
+  const valid =
+    requested &&
+    /^\d{4}-\d{2}-\d{2}$/.test(requested) &&
+    !Number.isNaN(Date.parse(requested)) &&
+    new Date(requested).toISOString().slice(0, 10) === requested;
+  const templateId = params.get("template") ?? settings.templateId;
+  const [draft, setDraft] = useState<{ entry: Entry; stored: boolean }>();
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    let alive = true;
+    let active = true;
+    if (!valid || !requested) {
+      void nav(
+        "/calendar?choose=1" +
+          (params.has("template")
+            ? "&template=" + encodeURIComponent(templateId)
+            : ""),
+        { replace: true },
+      );
+      return;
+    }
     void (async () => {
-      const requested = params.get("date") ?? "";
-      const date =
-        /^\d{4}-\d\d-\d\d$/.test(requested) &&
-        !Number.isNaN(Date.parse(requested))
-          ? requested
-          : localDate();
-      const templateId = params.get("template") ?? settings.templateId;
-      const template =
-        builtinTemplates.find((t) => t.id === templateId) ??
-        (await db.templates.get(templateId));
-      const entry = newEntry(date, template, settings.tagIds);
-      await saveEntry(entry, {});
-      if (alive) void nav("/entry/" + entry.id, { replace: true });
+      await flushEntries();
+      const existing = await db.entries.where("date").equals(requested).first();
+      const template = existing
+        ? undefined
+        : (builtinTemplates.find((t) => t.id === templateId) ??
+          (await db.templates.get(templateId)));
+      if (active)
+        setDraft({
+          entry: existing ?? {
+            ...newEntry(requested, template, settings.tagIds),
+            id: "day-" + requested,
+          },
+          stored: !!existing,
+        });
     })().catch(() => {
-      if (alive) setError(true);
+      if (active) setError(true);
     });
     return () => {
-      alive = false;
+      active = false;
     };
-  }, [params, settings.templateId, settings.tagIds, nav, attempt]);
-  return (
-    <section className="page">
-      {error ? (
+  }, [requested, valid, templateId, settings.tagIds, nav, attempt, params]);
+
+  if (error)
+    return (
+      <section className="page">
         <Button
           onClick={() => {
             setError(false);
             setAttempt(attempt + 1);
           }}
         >
-          Retry creating entry
+          Retry opening entry
         </Button>
-      ) : (
+      </section>
+    );
+  if (!valid || !draft || draft.entry.date !== requested)
+    return (
+      <section className="page">
         <div className="skeleton" aria-label="Opening editor" />
-      )}
-    </section>
+      </section>
+    );
+  return (
+    <Editor
+      key={draft.entry.id}
+      initial={draft.entry}
+      settings={settings}
+      stored={draft.stored}
+    />
   );
 }
 function Tools({
@@ -313,17 +350,6 @@ function Tools({
               }
             />
           </label>
-          <IconButton
-            label="Insert current time"
-            icon={Clock3}
-            onClick={() =>
-              editor
-                .chain()
-                .focus()
-                .insertContent(" " + localTime() + " ")
-                .run()
-            }
-          />
         </>
       )}
     </div>
@@ -331,10 +357,16 @@ function Tools({
 }
 export default function EntryRoute({ settings }: { settings: Settings }) {
   const { id } = useParams();
-  const entry = useLiveQuery(
-    async () => (id ? ((await db.entries.get(id)) ?? null) : null),
-    [id],
-  );
+  const entry = useLiveQuery(async () => {
+    if (!id) return null;
+    const existing = await db.entries.get(id);
+    if (existing) return existing;
+    const aliases = (await db.sync.get("day-aliases"))?.conflicts ?? [];
+    const target = aliases
+      .find((alias) => alias.startsWith(id + ":"))
+      ?.split(":")[1];
+    return target ? ((await db.entries.get(target)) ?? null) : null;
+  }, [id]);
   const nav = useNavigate();
   if (entry === undefined)
     return (
@@ -351,11 +383,22 @@ export default function EntryRoute({ settings }: { settings: Settings }) {
     );
   return <Editor key={entry.id} initial={entry} settings={settings} />;
 }
-function Editor({ initial, settings }: { initial: Entry; settings: Settings }) {
+function Editor({
+  initial,
+  settings,
+  stored = true,
+}: {
+  initial: Entry;
+  settings: Settings;
+  stored?: boolean;
+}) {
   const [entry, setEntry] = useState(initial);
-  const [saved, setSaved] = useState<"Saved" | "Saving…" | "Couldn’t save">(
-    "Saved",
-  );
+  const [saved, setSaved] = useState<
+    "Ready to write" | "Saved" | "Saving…" | "Couldn’t save"
+  >(stored ? "Saved" : "Ready to write");
+  const persisted = useRef(stored);
+  const started = useRef(stored);
+  const draftBody = useRef(initial.plainText);
   const [overlay, setOverlay] = useState("");
   const [link, setLink] = useState("");
   const [label, setLabel] = useState("");
@@ -364,6 +407,7 @@ function Editor({ initial, settings }: { initial: Entry; settings: Settings }) {
   const [split, setSplit] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const titleInput = useRef<HTMLTextAreaElement>(null);
   const counter = useRef(0);
   const failed = useRef<Partial<Entry>>({});
   const current = useRef(initial);
@@ -391,10 +435,15 @@ function Editor({ initial, settings }: { initial: Entry; settings: Settings }) {
     current.current = { ...current.current, ...patch };
     setEntry(current.current);
     failed.current = { ...failed.current, ...patch };
+    if (!started.current && !current.current.plainText.trim()) return;
+    if (!started.current && current.current.plainText === draftBody.current)
+      return;
+    started.current = true;
     const attempt = ++counter.current;
     setSaved("Saving…");
     void saveEntry(current.current, failed.current)
       .then(() => {
+        persisted.current = true;
         if (attempt === counter.current) {
           failed.current = {};
           setSaved("Saved");
@@ -417,7 +466,11 @@ function Editor({ initial, settings }: { initial: Entry; settings: Settings }) {
       },
     },
     onUpdate: ({ editor }) => {
-      change({ contentJSON: editor.getJSON(), plainText: editor.getText() });
+      change({
+        title: titleInput.current?.value.replace(/[\r\n]+/g, " ") ?? current.current.title,
+        contentJSON: editor.getJSON(),
+        plainText: editor.getText(),
+      });
       if (settings.typewriter) {
         const selection = window.getSelection();
         selection?.anchorNode?.parentElement?.scrollIntoView({
@@ -432,7 +485,7 @@ function Editor({ initial, settings }: { initial: Entry; settings: Settings }) {
       if (!e.metaKey && !e.ctrlKey) return;
       if (e.key.toLowerCase() === "s") {
         e.preventDefault();
-        if (Object.keys(failed.current).length)
+        if (Object.keys(failed.current).length && started.current)
           void saveEntry(current.current, failed.current)
             .then(() => setSaved("Saved"))
             .catch(() => setSaved("Couldn’t save"));
@@ -440,8 +493,9 @@ function Editor({ initial, settings }: { initial: Entry; settings: Settings }) {
       if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
         e.preventDefault();
         void nav(
-          "/new?date=" +
+          dayPath(
             moveDay(current.current.date, e.key === "ArrowLeft" ? -1 : 1),
+          ),
         );
       }
     };
@@ -461,8 +515,16 @@ function Editor({ initial, settings }: { initial: Entry; settings: Settings }) {
   );
   function add(files: File[]) {
     if (files.length)
-      void attachFiles(current.current, files)
-        .then(() => notify("Attachments added"))
+      void flushEntries()
+        .then(() => {
+          if (!persisted.current) {
+            notify("Write something before adding an attachment");
+            return;
+          }
+          return attachFiles(current.current, files).then(() =>
+            notify("Attachments added"),
+          );
+        })
         .catch(() => notify("Couldn’t save attachments", () => add(files)));
   }
   async function record() {
@@ -497,19 +559,17 @@ function Editor({ initial, settings }: { initial: Entry; settings: Settings }) {
   }
   async function share() {
     try {
-      const text = [entry.title, entry.date, entry.plainText]
+      const text = [entry.title, displayDate(entry.date), entry.plainText]
         .filter(Boolean)
         .join("\n\n");
       if (navigator.share) {
         await navigator.share({ title: entry.title || "Journal entry", text });
         return;
       }
-      const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = entry.date + ".txt";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      await download(
+        new Blob([text], { type: "text/plain" }),
+        entry.date + ".txt",
+      );
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError"))
         notify("Couldn’t share this entry", () => void share());
@@ -596,7 +656,7 @@ function Editor({ initial, settings }: { initial: Entry; settings: Settings }) {
               key={value.id}
               onClick={() => void nav("/entry/" + value.id)}
             >
-              {value.title || value.date}
+              {value.title || displayDate(value.date)}
             </Button>
           ))}
         </aside>
@@ -657,45 +717,34 @@ function Editor({ initial, settings }: { initial: Entry; settings: Settings }) {
               label="Share entry"
               onClick={() => void share()}
             />
-            <IconButton
-              icon={Trash2}
-              label="Move to trash"
-              onClick={() => setOverlay("trash")}
-            />
           </div>
         </div>
         <div className="row no-print">
-          <Input
-            label="Entry date"
-            type="date"
-            value={entry.date}
-            onChange={(e) => {
-              if (e.target.value) change({ date: e.target.value });
-            }}
-          />
-          <Input
-            label="Time"
-            type="time"
-            value={entry.time}
-            onChange={(e) => {
-              if (e.target.value) change({ time: e.target.value });
-            }}
-          />
+          <time className="badge" dateTime={entry.date}>
+            {displayDate(entry.date)}
+          </time>
+          <Button
+            variant="ghost"
+            onClick={() => void nav("/calendar?date=" + entry.date)}
+          >
+            Calendar
+          </Button>
         </div>
         <textarea
           className="editor-title"
           rows={1}
           aria-label="Entry title"
           placeholder="Untitled entry"
-          value={entry.title}
+          ref={titleInput}
+          defaultValue={initial.title}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
               editor?.commands.focus();
             }
           }}
-          onChange={(e) =>
-            change({ title: e.target.value.replace(/[\r\n]+/g, " ") })
+          onInput={(e) =>
+            change({ title: e.currentTarget.value.replace(/[\r\n]+/g, " ") })
           }
         />
         <div className="writing card">
@@ -713,9 +762,12 @@ function Editor({ initial, settings }: { initial: Entry; settings: Settings }) {
             </>
           )}
         </div>
-        <div className="card stack no-print">
+        <div className="card stack no-print editor-extras">
           <div className="row spread">
-            <h2>Attachments</h2>
+            <h2>
+              Attachments
+              {attachments.length ? " (" + attachments.length + ")" : ""}
+            </h2>
             <div className="row">
               <IconButton
                 icon={Paperclip}
@@ -786,117 +838,121 @@ function Editor({ initial, settings }: { initial: Entry; settings: Settings }) {
             ))}
           </div>
         </div>
-        <div className="card stack">
-          <h2>Details</h2>
-          <div className="row mood-row">
-            <span>Mood</span>
-            {[1, 2, 3, 4, 5].map((n) => (
-              <IconButton
-                key={n}
-                icon={Star}
-                label={"Rate mood " + n + " of 5"}
-                aria-pressed={n <= (entry.rating ?? 0)}
-                onClick={() =>
-                  change({ rating: entry.rating === n ? undefined : n })
-                }
-              />
-            ))}
-          </div>
-          <div className="row">
-            <span>Tags</span>
-            {tags.map((tag) => (
-              <button
-                key={tag.id}
-                type="button"
-                className="chip"
-                aria-pressed={entry.tagIds.includes(tag.id)}
-                style={{ borderColor: tag.color }}
-                onClick={() =>
-                  change({
-                    tagIds: entry.tagIds.includes(tag.id)
-                      ? entry.tagIds.filter((id) => id !== tag.id)
-                      : [...entry.tagIds, tag.id],
-                  })
-                }
-              >
-                {tag.name}
-              </button>
-            ))}
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setLabel("");
-                setOverlay("tag");
-              }}
-            >
-              Add tag
-            </Button>
-          </div>
-          {tags
-            .filter((t) => t.type !== "tag" && entry.tagIds.includes(t.id))
-            .map((t) => (
-              <Input
-                key={t.id}
-                label={t.name}
-                type="number"
-                min={t.type === "stars" ? 1 : undefined}
-                max={t.type === "stars" ? 5 : undefined}
-                value={entry.trackerValues[t.id] ?? ""}
-                onChange={(e) => {
-                  const values = { ...entry.trackerValues };
-                  if (e.target.value === "") delete values[t.id];
-                  else values[t.id] = Number(e.target.value);
-                  change({ trackerValues: values });
+        <details className="card editor-extras">
+          <summary>Details</summary>
+          <div className="stack editor-detail-fields">
+            <div className="row mood-row">
+              <span>Mood</span>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <IconButton
+                  key={n}
+                  icon={Star}
+                  label={"Rate mood " + n + " of 5"}
+                  aria-pressed={n <= (entry.rating ?? 0)}
+                  onClick={() =>
+                    change({ rating: entry.rating === n ? undefined : n })
+                  }
+                />
+              ))}
+            </div>
+            <div className="row">
+              <span>Tags</span>
+              {tags.map((tag) => (
+                <button
+                  key={tag.id}
+                  type="button"
+                  className="chip"
+                  aria-pressed={entry.tagIds.includes(tag.id)}
+                  style={{ borderColor: tag.color }}
+                  onClick={() =>
+                    change({
+                      tagIds: entry.tagIds.includes(tag.id)
+                        ? entry.tagIds.filter((id) => id !== tag.id)
+                        : [...entry.tagIds, tag.id],
+                    })
+                  }
+                >
+                  {tag.name}
+                </button>
+              ))}
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setLabel("");
+                  setOverlay("tag");
                 }}
-              />
-            ))}
-          <div className="row">
-            <span>People</span>
-            {people.map((person) => (
-              <button
-                key={person.id}
-                type="button"
-                className="chip"
-                aria-pressed={entry.personIds.includes(person.id)}
-                onClick={() =>
-                  change({
-                    personIds: entry.personIds.includes(person.id)
-                      ? entry.personIds.filter((id) => id !== person.id)
-                      : [...entry.personIds, person.id],
-                  })
-                }
               >
-                {person.name}
-              </button>
-            ))}
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setLabel("");
-                setOverlay("person");
-              }}
-            >
-              Add person
+                Add tag
+              </Button>
+            </div>
+            {tags
+              .filter((t) => t.type !== "tag" && entry.tagIds.includes(t.id))
+              .map((t) => (
+                <Input
+                  key={t.id}
+                  label={t.name}
+                  type="number"
+                  min={t.type === "stars" ? 1 : undefined}
+                  max={t.type === "stars" ? 5 : undefined}
+                  value={entry.trackerValues[t.id] ?? ""}
+                  onChange={(e) => {
+                    const values = { ...entry.trackerValues };
+                    if (e.target.value === "") delete values[t.id];
+                    else values[t.id] = Number(e.target.value);
+                    change({ trackerValues: values });
+                  }}
+                />
+              ))}
+            <div className="row">
+              <span>People</span>
+              {people.map((person) => (
+                <button
+                  key={person.id}
+                  type="button"
+                  className="chip"
+                  aria-pressed={entry.personIds.includes(person.id)}
+                  onClick={() =>
+                    change({
+                      personIds: entry.personIds.includes(person.id)
+                        ? entry.personIds.filter((id) => id !== person.id)
+                        : [...entry.personIds, person.id],
+                    })
+                  }
+                >
+                  {person.name}
+                </button>
+              ))}
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setLabel("");
+                  setOverlay("person");
+                }}
+              >
+                Add person
+              </Button>
+            </div>
+            <Input
+              label="Place"
+              value={entry.location?.name ?? ""}
+              onChange={(e) =>
+                change({
+                  location: { ...entry.location, name: e.target.value },
+                })
+              }
+            />
+            <Button onClick={locate}>
+              <MapPin />
+              Use my location
             </Button>
+            <EntryContext
+              entry={entry}
+              settings={settings}
+              save={(weather) => change({ weather })}
+              add={add}
+            />
           </div>
-          <Input
-            label="Place"
-            value={entry.location?.name ?? ""}
-            onChange={(e) =>
-              change({ location: { ...entry.location, name: e.target.value } })
-            }
-          />
-          <Button onClick={locate}>
-            <MapPin />
-            Use my location
-          </Button>
-        </div>
-        <EntryContext
-          entry={entry}
-          settings={settings}
-          save={(weather) => change({ weather })}
-          add={add}
-        />
+        </details>
       </article>
       {lightbox && (
         <Modal
@@ -933,7 +989,7 @@ function Editor({ initial, settings }: { initial: Entry; settings: Settings }) {
               .filter((e) => e.id !== entry.id)
               .map((e) => (
                 <option key={e.id} value={"/entry/" + e.id}>
-                  {e.title || e.date}
+                  {e.title || displayDate(e.date)}
                 </option>
               ))}
           </Select>
@@ -1002,39 +1058,25 @@ function Editor({ initial, settings }: { initial: Entry; settings: Settings }) {
           </form>
         </Modal>
       )}
-      {(overlay === "trash" || overlay.startsWith("file:")) && (
+      {overlay.startsWith("file:") && (
         <Modal
-          title={
-            overlay === "trash" ? "Move entry to trash?" : "Remove attachment?"
-          }
-          description={
-            overlay === "trash"
-              ? "You can restore the entry for 30 days."
-              : "This removes the file from this entry."
-          }
+          title="Remove attachment?"
+          description="This removes the file from this entry."
           close={() => setOverlay("")}
         >
           <Button
             variant="danger"
-            onClick={() => {
-              const action =
-                overlay === "trash"
-                  ? saveEntry(entry, { deletedAt: Date.now() })
-                  : db.attachments.delete(overlay.slice(5));
-              void action
+            onClick={() =>
+              void db.attachments
+                .delete(overlay.slice(5))
                 .then(() => {
-                  if (overlay === "trash") void nav("/timeline");
                   setOverlay("");
-                  notify(
-                    overlay === "trash"
-                      ? "Entry moved to trash"
-                      : "Attachment removed",
-                  );
+                  notify("Attachment removed");
                 })
-                .catch(() => notify("Couldn’t complete the removal"));
-            }}
+                .catch(() => notify("Couldn’t remove the attachment"))
+            }
           >
-            {overlay === "trash" ? "Move to trash" : "Remove attachment"}
+            Remove attachment
           </Button>
         </Modal>
       )}

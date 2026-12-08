@@ -108,7 +108,7 @@ export function PrivacyGate({
           }}
         >
           <LockKeyhole />
-          <h1>Journal is locked</h1>
+          <h1>VB Diary is locked</h1>
           <Input
             label="Password or PIN"
             type="password"
@@ -164,7 +164,13 @@ export function PrivacyGate({
       </div>
       {obscure && settings.privacyBlur && (
         <section className="privacy-cover" aria-label="Journal content hidden">
-          <img className="app-icon" src="/icon-192.png" width={64} height={64} alt="Journal" />
+          <img
+            className="app-icon"
+            src="/icon-192.png"
+            width={64}
+            height={64}
+            alt="VB Diary"
+          />
         </section>
       )}
     </>
@@ -225,11 +231,11 @@ export function LockSettings({
       const result = await navigator.credentials.create({
         publicKey: {
           challenge: crypto.getRandomValues(new Uint8Array(32)),
-          rp: { name: "Journal" },
+          rp: { name: "VB Diary" },
           user: {
             id: crypto.getRandomValues(new Uint8Array(32)),
             name: "journal-device",
-            displayName: "Journal on this device",
+            displayName: "VB Diary on this device",
           },
           pubKeyCredParams: [
             { type: "public-key", alg: -7 },

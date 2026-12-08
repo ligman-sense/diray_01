@@ -21,10 +21,10 @@ class Boundary extends Component<{ children: ReactNode }, { failed: boolean }> {
       <main className="welcome">
         <Empty
           icon={AlertCircle}
-          title="Journal couldn’t open this screen"
-          description="Reload Journal to try again."
+          title="VB Diary couldn’t open this screen"
+          description="Reload VB Diary to try again."
         >
-          <Button onClick={() => location.reload()}>Reload Journal</Button>
+          <Button onClick={() => location.reload()}>Reload VB Diary</Button>
         </Empty>
       </main>
     ) : (

@@ -1,12 +1,14 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { useState } from "react";
-import { db } from "../data/db";
+import { db, reconcileDays } from "../data/db";
+import { displayDate } from "../data/days";
 import { notify } from "../data/ui";
 import { openFile } from "../data/crypto";
-import { Button, Check, Input, Modal, Select } from "../design/ui";
+import { Button, Check, Input, Select } from "../design/ui";
 import { Heading, useEntries } from "../features/Views";
 import { importFiles, sources, type Source } from "./importers";
 import type { Archive, Format } from "./archive";
+import { download } from "./download";
 export async function collect(
   entries: Archive["entries"],
   include: boolean,
@@ -35,14 +37,6 @@ export async function collect(
     }),
   );
 }
-export function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob),
-    a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-}
 const initial = {
   format: "zip" as Format,
   from: "",
@@ -55,7 +49,6 @@ const initial = {
   weather: true,
   cover: false,
   pageNumbers: true,
-  includeTrash: false,
 };
 function remembered() {
   try {
@@ -81,16 +74,8 @@ export function ExportPage() {
   const [progress, setProgress] = useState<number>();
   const [error, setError] = useState("");
   const entries = useEntries();
-  const trash = useLiveQuery(
-    async () =>
-      options.includeTrash
-        ? await db.entries.orderBy("deletedAt").toArray()
-        : [],
-    [options.includeTrash],
-    [],
-  );
   const tags = useLiveQuery(() => db.tags.toArray(), [], []);
-  const filtered = [...entries, ...trash].filter(
+  const filtered = entries.filter(
     (e) =>
       (!options.from || e.date >= options.from) &&
       (!options.to || e.date <= options.to) &&
@@ -154,11 +139,18 @@ export function ExportPage() {
             password,
           });
         });
-        download(
-          blob,
-          "journal." + options.format + (password ? ".journalenc" : ""),
-        );
-        notify("Export downloaded");
+        if (
+          await download(
+            blob,
+            "journal." + options.format + (password ? ".journalenc" : ""),
+          )
+        ) {
+          notify(
+            import.meta.env.MODE === "android"
+              ? "Export saved"
+              : "Export downloaded",
+          );
+        }
       } finally {
         worker.terminate();
       }
@@ -232,7 +224,7 @@ export function ExportPage() {
           >
             {entries.map((e) => (
               <option key={e.id} value={e.id}>
-                {e.date} · {e.title || "Untitled entry"}
+                {displayDate(e.date)} · {e.title || "Untitled entry"}
               </option>
             ))}
           </select>
@@ -242,14 +234,7 @@ export function ExportPage() {
         )}
         <div className="row">
           {(
-            [
-              "attachments",
-              "tags",
-              "location",
-              "rating",
-              "weather",
-              "includeTrash",
-            ] as const
+            ["attachments", "tags", "location", "rating", "weather"] as const
           ).map((key) => (
             <Check
               key={key}
@@ -260,7 +245,6 @@ export function ExportPage() {
                   location: "Locations",
                   rating: "Ratings",
                   weather: "Weather",
-                  includeTrash: "Include trash",
                 }[key]
               }
               checked={options[key]}
@@ -327,8 +311,6 @@ export function ImportPage() {
   const [result, setResult] =
     useState<Awaited<ReturnType<typeof importFiles>>>();
   const [duplicates, setDuplicates] = useState(0);
-  const [replace, setReplace] = useState(false);
-  const [confirm, setConfirm] = useState(false);
   async function preview() {
     setError("");
     setResult(undefined);
@@ -358,7 +340,6 @@ export function ImportPage() {
     }
   }
   async function apply() {
-    setConfirm(false);
     if (!result) return;
     setBusy(true);
     setError("");
@@ -368,22 +349,10 @@ export function ImportPage() {
         [db.entries, db.tags, db.people, db.templates, db.attachments, db.sync],
         async () => {
           const { archive } = result;
-          const oldIds = replace
-            ? await db.entries.toCollection().primaryKeys()
-            : [];
-          if (replace) {
-            await db.entries.clear();
-            await db.attachments.clear();
-            await db.tags.clear();
-            await db.people.clear();
-            await db.templates.clear();
-            await db.sync.clear();
-          }
           const found = await db.entries.bulkGet(
-            archive.entries.map((e) => e.id),
+            archive.entries.map((entry) => entry.id),
           );
-          const entries = archive.entries.filter((_, i) => !found[i]);
-          const ids = new Set(archive.entries.map((e) => e.id));
+          const entries = archive.entries.filter((_, index) => !found[index]);
           const addMissing = async <T extends { id: string }>(
             values: T[],
             table: {
@@ -397,25 +366,7 @@ export function ImportPage() {
           await addMissing(archive.tags, db.tags);
           await addMissing(archive.people, db.people);
           await addMissing(archive.templates, db.templates);
-          await db.entries.bulkAdd(entries);
-          await addMissing(
-            archive.attachments.filter((a) => ids.has(a.entryId)),
-            db.attachments,
-          );
-          if (replace) {
-            const deletedIds = [
-              ...new Set([
-                ...oldIds.filter((id) => !ids.has(id)),
-                ...(archive.deletedIds ?? []),
-              ]),
-            ].filter((id) => !ids.has(id));
-            await db.sync.put({
-              id: "tombstones",
-              cursor: 0,
-              conflicts: [],
-              deletedIds,
-            });
-          }
+          await reconcileDays(entries, archive.attachments);
           return entries.length;
         },
       );
@@ -439,7 +390,6 @@ export function ImportPage() {
           value={source}
           onChange={(e) => {
             setSource(e.target.value as Source);
-            setReplace(false);
             setResult(undefined);
           }}
         >
@@ -484,42 +434,20 @@ export function ImportPage() {
               {result.archive.attachments.length} attachments
             </p>
             <p className="muted">
-              {replace
-                ? "Current journal entries and attachments will be replaced."
-                : duplicates +
-                  " existing entries will be skipped. Missing attachments will be restored."}
+              {duplicates} existing entries will be skipped. Entries for the
+              same date are combined.
             </p>
             {result.warnings.map((warning, i) => (
               <p key={i}>{warning}</p>
             ))}
-            <Check
-              label="Replace journal from this backup"
-              checked={replace}
-              disabled={source !== "journal"}
-              onChange={(e) => setReplace(e.target.checked)}
-            />
             <Button
               variant="primary"
               disabled={busy || !result.archive.entries.length}
-              onClick={() => {
-                if (replace) setConfirm(true);
-                else void apply();
-              }}
+              onClick={() => void apply()}
             >
-              {replace ? "Review restore" : "Import entries"}
+              Import entries
             </Button>
           </section>
-        )}
-        {confirm && (
-          <Modal
-            title="Replace this journal?"
-            description="Your current entries, attachments, labels, templates, and sync history will be replaced by the selected backup."
-            close={() => setConfirm(false)}
-          >
-            <Button variant="danger" onClick={() => void apply()}>
-              Replace journal
-            </Button>
-          </Modal>
         )}
       </div>
     </section>

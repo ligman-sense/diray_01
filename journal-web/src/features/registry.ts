@@ -7,11 +7,9 @@ import {
   Settings2,
   ChartNoAxesCombined,
   History,
-  Sun,
 } from "lucide-react";
 export const routes = [
-  { path: "/", label: "Today", icon: Sun },
-  { path: "/calendar", label: "Calendar", icon: CalendarDays },
+  { path: "/", label: "Calendar", icon: CalendarDays },
   { path: "/timeline", label: "Timeline", icon: Clock3 },
   { path: "/map", label: "Map", icon: MapPin },
   { path: "/gallery", label: "Gallery", icon: Images },

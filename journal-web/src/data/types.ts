@@ -57,8 +57,6 @@ export type Settings = {
   width: number;
   goal: number;
   monday: boolean;
-  clock24: boolean;
-  dateFormat: "long" | "short" | "iso";
   typewriter: boolean;
   templateId: string;
   tagIds: string[];
@@ -90,8 +88,6 @@ export const defaults: Settings = {
   width: 68,
   goal: 250,
   monday: true,
-  clock24: false,
-  dateFormat: "long",
   typewriter: false,
   templateId: "",
   tagIds: [],
@@ -128,12 +124,10 @@ export function moveDay(date: string, days: number) {
 }
 export const paragraph = (text: string): JSONContent => ({
   type: "doc",
-  content: text
-    .split("\n")
-    .map((line) => ({
-      type: "paragraph",
-      ...(line ? { content: [{ type: "text", text: line }] } : {}),
-    })),
+  content: text.split("\n").map((line) => ({
+    type: "paragraph",
+    ...(line ? { content: [{ type: "text", text: line }] } : {}),
+  })),
 });
 export const wordCount = (text: string) =>
   text.trim().split(/\s+/u).filter(Boolean).length;

@@ -1,4 +1,5 @@
-import { db, flushEntries } from "../data/db";
+import { combineDays, displayDate } from "../data/days";
+import { db, flushEntries, reconcileDays } from "../data/db";
 import type { Entry } from "../data/types";
 import { exportArchive, readArchive, type Archive } from "./archive";
 import { openFile, sealFile } from "../data/crypto";
@@ -107,9 +108,13 @@ export function mergeEntries(
       JSON.stringify(current) !== JSON.stringify(entry)
     )
       conflicts.push(
-        (entry.title || entry.date) +
+        (entry.title || displayDate(entry.date)) +
           " · " +
-          new Date(Math.max(entry.updatedAt, current.updatedAt)).toISOString(),
+          displayDate(
+            new Date(Math.max(entry.updatedAt, current.updatedAt))
+              .toISOString()
+              .slice(0, 10),
+          ),
       );
     if (
       !current ||
@@ -163,18 +168,20 @@ export async function sync(provider: SyncProvider, password: string) {
     local.entries,
     remote.entries,
     previous?.cursor ?? 0,
-    deletedIds,
+    [],
   );
-  const live = new Set(merged.entries.map((e) => e.id));
+  const combined = combineDays(
+    merged.entries,
+    combine(local.attachments, remote.attachments),
+  );
+  const live = new Set(combined.entries.map((entry) => entry.id));
   const archive: Archive = {
     schemaVersion: 1,
-    entries: merged.entries,
+    entries: combined.entries,
+    attachments: combined.attachments.filter((file) => live.has(file.entryId)),
     tags: combine(local.tags, remote.tags),
     people: combine(local.people, remote.people),
     templates: combine(local.templates, remote.templates),
-    attachments: combine(local.attachments, remote.attachments).filter((a) =>
-      live.has(a.entryId),
-    ),
     deletedIds,
   };
   const outbound = await sealFile(
@@ -187,28 +194,10 @@ export async function sync(provider: SyncProvider, password: string) {
     "rw",
     [db.entries, db.tags, db.people, db.templates, db.attachments, db.sync],
     async () => {
-      const current = await db.entries.bulkGet(
-        archive.entries.map((e) => e.id),
-      );
-      await db.entries.bulkPut(
-        archive.entries.filter(
-          (e, i) => (current[i]?.updatedAt ?? 0) <= e.updatedAt,
-        ),
-      );
+      await reconcileDays(merged.entries, archive.attachments);
       await db.tags.bulkPut(archive.tags);
       await db.people.bulkPut(archive.people);
       await db.templates.bulkPut(archive.templates);
-      await db.attachments.bulkPut(archive.attachments);
-      if (deletedIds.length) {
-        await db.entries.bulkDelete(deletedIds);
-        await db.attachments.where("entryId").anyOf(deletedIds).delete();
-      }
-      await db.sync.put({
-        id: "tombstones",
-        cursor: 0,
-        conflicts: [],
-        deletedIds,
-      });
       await db.sync.put({
         id: provider.id,
         lastSync: now,

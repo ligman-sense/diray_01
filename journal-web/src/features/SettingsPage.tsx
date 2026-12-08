@@ -201,22 +201,6 @@ export default function SettingsPage({ settings }: { settings: Settings }) {
               checked={settings.monday}
               onChange={(e) => patch({ monday: e.target.checked })}
             />
-            <Select
-              label="Date format"
-              value={settings.dateFormat}
-              onChange={(e) =>
-                patch({ dateFormat: e.target.value as Settings["dateFormat"] })
-              }
-            >
-              <option value="long">Long date</option>
-              <option value="short">Short date</option>
-              <option value="iso">ISO date</option>
-            </Select>
-            <Check
-              label="Use 24-hour time"
-              checked={settings.clock24}
-              onChange={(e) => patch({ clock24: e.target.checked })}
-            />
             <Check
               label="Keep the caret centered while writing"
               checked={settings.typewriter}
@@ -350,7 +334,6 @@ export default function SettingsPage({ settings }: { settings: Settings }) {
               ["export", "Export and backup"],
               ["import", "Import and restore"],
               ["sync", "Sync"],
-              ["trash", "Recently deleted"],
             ].map(([path, label]) => (
               <Link className="button secondary" key={path} to={"/" + path}>
                 {label}
@@ -368,7 +351,7 @@ export default function SettingsPage({ settings }: { settings: Settings }) {
         >
           <ul className="stack">
             <li>Ctrl/Cmd + K · Command palette</li>
-            <li>Ctrl/Cmd + Shift + Enter · New entry</li>
+            <li>Ctrl/Cmd + Shift + Enter · Choose an entry date</li>
             <li>Ctrl/Cmd + Shift + F · Search</li>
             <li>Ctrl/Cmd + S · Retry saving the entry</li>
             <li>

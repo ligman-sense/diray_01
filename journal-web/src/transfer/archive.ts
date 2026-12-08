@@ -1,3 +1,4 @@
+import { displayDate } from "../data/days";
 import JSZip from "jszip";
 import type {
   Attachment,
@@ -144,7 +145,7 @@ export async function exportArchive(
         entries
           .map((e) =>
             [
-              e.date + " " + e.time,
+              displayDate(e.date),
               e.title,
               metadata(e, archive.tags),
               e.plainText,
@@ -217,7 +218,7 @@ export async function exportArchive(
         '<article id="entry-' +
           escapeHTML(e.id) +
           '"><time>' +
-          escapeHTML(e.date + " · " + e.time) +
+          escapeHTML(displayDate(e.date)) +
           "</time><h2>" +
           escapeHTML(e.title || "Untitled entry") +
           "</h2><aside>" +
@@ -233,14 +234,16 @@ export async function exportArchive(
     }
     return new Blob(
       [
-        '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Journal</title><style>body{max-width:74ch;margin:2rem auto;padding:1rem;font:18px/1.65 Georgia,serif;background:#fcfaf5;color:#252925}article{margin-top:3rem;border-top:1px solid #ddd;padding-top:1rem;overflow-wrap:anywhere}span{margin-right:.6rem;padding-left:.4rem}img{max-width:100%;max-height:24rem}.media{display:grid;gap:1rem}a{color:#24483f}@media print{nav{display:none}body{background:white}img{break-inside:avoid}}</style><h1>Journal</h1><nav aria-label="Entries"><ol>' +
+        '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>VB Diary</title><style>body{max-width:74ch;margin:2rem auto;padding:1rem;font:18px/1.65 Georgia,serif;background:#fcfaf5;color:#252925}article{margin-top:3rem;border-top:1px solid #ddd;padding-top:1rem;overflow-wrap:anywhere}span{margin-right:.6rem;padding-left:.4rem}img{max-width:100%;max-height:24rem}.media{display:grid;gap:1rem}a{color:#24483f}@media print{nav{display:none}body{background:white}img{break-inside:avoid}}</style><h1>VB Diary</h1><nav aria-label="Entries"><ol>' +
           entries
             .map(
               (e) =>
                 '<li><a href="#entry-' +
                 escapeHTML(e.id) +
                 '">' +
-                escapeHTML(e.date + " · " + (e.title || "Untitled entry")) +
+                escapeHTML(
+                  displayDate(e.date) + " · " + (e.title || "Untitled entry"),
+                ) +
                 "</a></li>",
             )
             .join("") +
@@ -266,7 +269,7 @@ export async function exportArchive(
     const body: InstanceType<typeof Paragraph>[] = [];
     if (options.cover)
       body.push(
-        new Paragraph({ text: "Journal", heading: HeadingLevel.TITLE }),
+        new Paragraph({ text: "VB Diary", heading: HeadingLevel.TITLE }),
       );
     body.push(
       new Paragraph({ text: "Entries", heading: HeadingLevel.HEADING_1 }),
@@ -279,7 +282,10 @@ export async function exportArchive(
               anchor: "entry_" + entry.id.replace(/\W/g, ""),
               children: [
                 new TextRun({
-                  text: entry.date + " · " + (entry.title || "Untitled entry"),
+                  text:
+                    displayDate(entry.date) +
+                    " · " +
+                    (entry.title || "Untitled entry"),
                   style: "Hyperlink",
                 }),
               ],
@@ -296,7 +302,9 @@ export async function exportArchive(
               id: "entry_" + entry.id.replace(/\W/g, ""),
               children: [
                 new TextRun(
-                  entry.date + " · " + (entry.title || "Untitled entry"),
+                  displayDate(entry.date) +
+                    " · " +
+                    (entry.title || "Untitled entry"),
                 ),
               ],
             }),
@@ -448,7 +456,7 @@ export async function exportArchive(
   };
   if (options.cover) {
     y = 100;
-    write("Journal", 36, true);
+    write("VB Diary", 36, true);
     write(entries.length + " entries", 14);
     if (entries.length) pdf.addPage();
     y = 24;
@@ -458,7 +466,7 @@ export async function exportArchive(
       pdf.addPage();
       y = 24;
     }
-    write(entry.date + " · " + entry.time, 11);
+    write(displayDate(entry.date), 11);
     write(entry.title || "Untitled entry", 20, true);
     const details = metadata(entry, archive.tags);
     if (details) write(details, 10);

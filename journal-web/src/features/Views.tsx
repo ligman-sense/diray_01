@@ -2,7 +2,6 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   BookOpen,
-  CalendarDays,
   ChartNoAxesCombined,
   ChevronLeft,
   ChevronRight,
@@ -11,11 +10,11 @@ import {
   Plus,
   Search as SearchIcon,
   Star,
-  Trash2,
 } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { db, purge, saveEntry } from "../data/db";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { db, saveEntry } from "../data/db";
+import { dayPath, displayDate } from "../data/days";
 import {
   dateObject,
   localDate,
@@ -72,11 +71,9 @@ export function Heading({
 export function EntryCard({
   entry,
   tags = [],
-  settings,
 }: {
   entry: Entry;
   tags?: Tag[];
-  settings?: Settings;
 }) {
   const [start, setStart] = useState<number>();
   const image = useLiveQuery(
@@ -92,19 +89,6 @@ export function EntryCard({
     void saveEntry(entry, { favorite: !entry.favorite }).catch(() =>
       notify("Couldn’t update favorite", favorite),
     );
-  const remove = () =>
-    void saveEntry(entry, { deletedAt: Date.now() })
-      .then(() =>
-        notify(
-          "Entry moved to trash",
-          () =>
-            void saveEntry(entry, { deletedAt: undefined }).catch(() =>
-              notify("Couldn’t restore entry"),
-            ),
-          "Undo",
-        ),
-      )
-      .catch(() => notify("Couldn’t move entry to trash", remove));
   return (
     <article
       className="card entry-card"
@@ -113,25 +97,13 @@ export function EntryCard({
         const end = e.changedTouches[0]?.clientX;
         if (start === undefined || end === undefined) return;
         if (end - start > 90) favorite();
-        if (end - start < -90) remove();
         setStart(undefined);
       }}
     >
       <Link to={"/entry/" + entry.id} className="stack">
-        <span className="eyebrow">
-          {settings?.dateFormat && settings.dateFormat !== "iso"
-            ? dateObject(entry.date).toLocaleDateString(undefined, {
-                dateStyle: settings.dateFormat === "long" ? "medium" : "short",
-              })
-            : entry.date}{" "}
-          ·{" "}
-          {settings?.clock24 === false
-            ? new Date(entry.date + "T" + entry.time).toLocaleTimeString(
-                undefined,
-                { hour: "numeric", minute: "2-digit", hour12: true },
-              )
-            : entry.time}
-        </span>
+        <time dateTime={entry.date} className="eyebrow">
+          {displayDate(entry.date)}
+        </time>
         <h3 className="entry-title">{entry.title || "Untitled entry"}</h3>
         {entry.plainText && (
           <p className="entry-preview muted small">{entry.plainText}</p>
@@ -165,25 +137,12 @@ export function EntryCard({
             aria-pressed={!!entry.favorite}
             onClick={favorite}
           />
-          <IconButton
-            label="Move entry to trash"
-            icon={Trash2}
-            onClick={remove}
-          />
         </div>
       </div>
     </article>
   );
 }
-function EntryList({
-  entries,
-  tags,
-  settings,
-}: {
-  entries: Entry[];
-  tags?: Tag[];
-  settings?: Settings;
-}) {
+function EntryList({ entries, tags }: { entries: Entry[]; tags?: Tag[] }) {
   const scroll = useRef<HTMLDivElement>(null);
   const virtual = useVirtualizer({
     count: entries.length,
@@ -213,11 +172,7 @@ function EntryList({
                 )}
               </h2>
             )}
-            <EntryCard
-              entry={entries[item.index]}
-              tags={tags}
-              settings={settings}
-            />
+            <EntryCard entry={entries[item.index]} tags={tags} />
           </div>
         ))}
       </div>
@@ -234,18 +189,15 @@ export function Today({ settings }: { settings: Settings }) {
     <section className="page stack">
       <div className="hero">
         <div className="stack">
-          <p className="eyebrow">
-            {new Intl.DateTimeFormat("en", {
-              weekday: "long",
-              month: "long",
-              day: "numeric",
-            }).format(new Date())}
-          </p>
+          <p className="eyebrow">{displayDate(today)}</p>
           <h1 className="page-title">A moment for yourself.</h1>
           <p className="muted">
             Make a little space for whatever is on your mind today.
           </p>
-          <Button variant="primary" onClick={() => void nav("/new")}>
+          <Button
+            variant="primary"
+            onClick={() => void nav("/calendar?choose=1")}
+          >
             <Plus />
             Write an entry
           </Button>
@@ -292,9 +244,7 @@ export function Today({ settings }: { settings: Settings }) {
         <Link to="/timeline">View timeline</Link>
       </div>
       {day.length ? (
-        day.map((entry) => (
-          <EntryCard key={entry.id} entry={entry} settings={settings} />
-        ))
+        day.map((entry) => <EntryCard key={entry.id} entry={entry} />)
       ) : (
         <Empty
           icon={BookOpen}
@@ -321,7 +271,15 @@ export function Today({ settings }: { settings: Settings }) {
 }
 export function Calendar({ settings }: { settings: Settings }) {
   const entries = useEntries();
-  const [selected, setSelected] = useState(localDate);
+  const [params] = useSearchParams();
+  const requested = params.get("date");
+  const [selected, setSelected] = useState(() =>
+    requested &&
+    /^\d{4}-\d{2}-\d{2}$/.test(requested) &&
+    !Number.isNaN(Date.parse(requested))
+      ? requested
+      : localDate(),
+  );
   const [start, setStart] = useState<number>();
   const nav = useNavigate();
   const month = dateObject(selected.slice(0, 7) + "-01");
@@ -335,7 +293,6 @@ export function Calendar({ settings }: { settings: Settings }) {
     () => new Set(entries.map((entry) => entry.date)),
     [entries],
   );
-  const day = entries.filter((entry) => entry.date === selected);
   const adjust = (delta: number) =>
     setSelected(
       localDate(new Date(month.getFullYear(), month.getMonth() + delta, 1)),
@@ -343,124 +300,97 @@ export function Calendar({ settings }: { settings: Settings }) {
   const weekdays = settings.monday
     ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const choose = (date: string) => {
+    const template = params.get("template");
+    void nav(
+      dayPath(date) +
+        (template ? "?template=" + encodeURIComponent(template) : ""),
+    );
+  };
   return (
-    <section className="page stack">
+    <section className="page stack diary-calendar">
       <Heading
         title="Calendar"
-        description="Return to a day, or write something new."
-        action={<Button onClick={() => setSelected(localDate())}>Today</Button>}
+        description="Choose a date to write or edit its entry."
       />
-      <div className="calendar-split">
-        <div
-          className="card stack"
-          onTouchStart={(e) => setStart(e.touches[0]?.clientX)}
-          onTouchEnd={(e) => {
-            const end = e.changedTouches[0]?.clientX;
-            if (
-              start !== undefined &&
-              end !== undefined &&
-              Math.abs(end - start) > 65
-            )
-              adjust(end < start ? 1 : -1);
-            setStart(undefined);
-          }}
-        >
-          <div className="row spread">
-            <IconButton
-              icon={ChevronLeft}
-              label="Previous month"
-              onClick={() => adjust(-1)}
-            />
-            <h2>
-              {month.toLocaleDateString("en", {
-                month: "long",
-                year: "numeric",
-              })}
-            </h2>
-            <IconButton
-              icon={ChevronRight}
-              label="Next month"
-              onClick={() => adjust(1)}
-            />
-          </div>
-          <Input
-            type="month"
-            label="Jump to month"
-            value={selected.slice(0, 7)}
-            onChange={(e) => {
-              if (/^\d{4}-\d\d$/.test(e.target.value))
-                setSelected(e.target.value + "-01");
-            }}
+      <div
+        className="card stack"
+        onTouchStart={(event) => setStart(event.touches[0]?.clientX)}
+        onTouchEnd={(event) => {
+          const end = event.changedTouches[0]?.clientX;
+          if (
+            start !== undefined &&
+            end !== undefined &&
+            Math.abs(end - start) > 65
+          )
+            adjust(end < start ? 1 : -1);
+          setStart(undefined);
+        }}
+      >
+        <div className="row spread">
+          <IconButton
+            icon={ChevronLeft}
+            label="Previous month"
+            onClick={() => adjust(-1)}
           />
-          <div className="cal-grid">
-            {weekdays.map((d) => (
-              <span className="muted small" key={d}>
-                {d}
-              </span>
-            ))}
-            {Array.from({ length: offset + count }, (_, i) =>
-              i < offset ? null : moveDay(localDate(month), i - offset),
-            ).map((v, i) =>
-              typeof v === "string" ? (
-                <Button
-                  key={v}
-                  variant="ghost"
-                  className={
-                    (indexed.has(v) ? "has-entries " : "") +
-                    (v === localDate() ? "today-cell" : "")
-                  }
-                  aria-label={v + (indexed.has(v) ? ", has entries" : "")}
-                  aria-pressed={v === selected}
-                  onClick={() => {
-                    setSelected(v);
-                    if (!indexed.has(v)) void nav("/new?date=" + v);
-                  }}
-                >
-                  {Number(v.slice(-2))}
-                  {indexed.has(v) && <span className="date-dot" />}
-                </Button>
-              ) : (
-                <span key={i} />
-              ),
-            )}
-          </div>
+          <h2>
+            {month.toLocaleDateString("en", { month: "long", year: "numeric" })}
+          </h2>
+          <IconButton
+            icon={ChevronRight}
+            label="Next month"
+            onClick={() => adjust(1)}
+          />
         </div>
-        <div className="stack">
-          <div className="row spread">
-            <h2>
-              {dateObject(selected).toLocaleDateString("en", {
-                month: "short",
-                day: "numeric",
-              })}
-            </h2>
-            <Link className="button secondary" to={"/new?date=" + selected}>
-              <Plus />
-              New entry
-            </Link>
-          </div>
-          {day.length ? (
-            day.map((entry) => (
-              <EntryCard entry={entry} settings={settings} key={entry.id} />
-            ))
-          ) : (
-            <Empty
-              icon={CalendarDays}
-              title="No entries"
-              description="There’s room for whatever you want to remember."
-            />
-          )}
+        <Input
+          type="month"
+          label="Jump to month"
+          value={selected.slice(0, 7)}
+          onChange={(event) => {
+            if (/^\d{4}-\d{2}$/.test(event.target.value))
+              setSelected(event.target.value + "-01");
+          }}
+        />
+        <div className="cal-grid">
+          {weekdays.map((day) => (
+            <span className="muted small" key={day}>
+              {day}
+            </span>
+          ))}
+          {Array.from({ length: offset + count }, (_, i) => {
+            if (i < offset) return <span key={i} />;
+            const date = moveDay(localDate(month), i - offset);
+            const hasEntry = indexed.has(date);
+            return (
+              <Button
+                key={date}
+                variant="ghost"
+                className={
+                  (hasEntry ? "has-entries " : "") +
+                  (date === localDate() ? "today-cell" : "")
+                }
+                aria-label={
+                  displayDate(date) +
+                  (hasEntry ? ", edit entry" : ", write entry")
+                }
+                onClick={() => choose(date)}
+              >
+                {Number(date.slice(-2))}
+                {hasEntry && <span className="date-dot" />}
+              </Button>
+            );
+          })}
+        </div>
+        <div className="row">
+          <Button variant="secondary" onClick={() => choose(localDate())}>
+            Today
+          </Button>
         </div>
       </div>
     </section>
   );
 }
-export function Timeline({
-  search = false,
-  settings,
-}: {
-  search?: boolean;
-  settings?: Settings;
-}) {
+export function Timeline({ search = false }: { search?: boolean }) {
   const entries = useEntries();
   const tags = useLiveQuery(() => db.tags.toArray(), [], []);
   const people = useLiveQuery(() => db.people.toArray(), [], []);
@@ -587,7 +517,7 @@ export function Timeline({
         {result.length} {result.length === 1 ? "entry" : "entries"}
       </p>
       {result.length ? (
-        <EntryList entries={result} tags={tags} settings={settings} />
+        <EntryList entries={result} tags={tags} />
       ) : (
         <Empty
           icon={search ? SearchIcon : BookOpen}
@@ -598,7 +528,7 @@ export function Timeline({
               : "Entries you write will appear here."
           }
         >
-          <Link className="button primary" to="/new">
+          <Link className="button primary" to="/calendar?choose=1">
             Write an entry
           </Link>
         </Empty>
@@ -740,7 +670,7 @@ export function Stats() {
           title="Your story is just starting"
           description="Write an entry to start seeing patterns."
         >
-          <Link className="button primary" to="/new">
+          <Link className="button primary" to="/calendar?choose=1">
             Write an entry
           </Link>
         </Empty>
@@ -835,7 +765,7 @@ export function Stats() {
                       <h3>{tag.name}</h3>
                       <div className="chart">
                         {points.map((e) => (
-                          <div key={e.id} title={e.date}>
+                          <div key={e.id} title={displayDate(e.date)}>
                             <span className="small">
                               {e.trackerValues[tag.id]}
                             </span>
@@ -863,70 +793,6 @@ export function Stats() {
               })}
           </div>
         </>
-      )}
-    </section>
-  );
-}
-export function Trash() {
-  const entries = useLiveQuery(
-    () => db.entries.orderBy("deletedAt").reverse().toArray(),
-    [],
-    [],
-  );
-  const [target, setTarget] = useState<Entry>();
-  return (
-    <section className="page stack">
-      <Heading
-        title="Recently deleted"
-        description="Deleted entries can be restored for 30 days."
-      />
-      {entries.length ? (
-        entries.map((entry) => (
-          <div className="card row spread" key={entry.id}>
-            <span>{entry.title || entry.date}</span>
-            <div className="row">
-              <Button
-                onClick={() =>
-                  void saveEntry(entry, { deletedAt: undefined })
-                    .then(() => notify("Entry restored"))
-                    .catch(() => notify("Couldn’t restore entry"))
-                }
-              >
-                Restore
-              </Button>
-              <Button variant="danger" onClick={() => setTarget(entry)}>
-                Delete permanently
-              </Button>
-            </div>
-          </div>
-        ))
-      ) : (
-        <Empty
-          icon={Trash2}
-          title="Trash is empty"
-          description="Entries you remove will appear here."
-        />
-      )}
-      {target && (
-        <Modal
-          title="Delete permanently?"
-          description="This removes the entry and its attachments from this device."
-          close={() => setTarget(undefined)}
-        >
-          <Button
-            variant="danger"
-            onClick={() =>
-              void purge([target.id])
-                .then(() => {
-                  setTarget(undefined);
-                  notify("Entry deleted");
-                })
-                .catch(() => notify("Couldn’t delete entry"))
-            }
-          >
-            Delete permanently
-          </Button>
-        </Modal>
       )}
     </section>
   );

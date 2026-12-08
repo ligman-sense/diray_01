@@ -1,6 +1,6 @@
-# Journal
+# VB Diary
 
-Journal is a private, account-free progressive web app for writing, organizing, and revisiting entries. It runs in the browser and stores its data in IndexedDB. There is no Journal server, telemetry, or subscription.
+VB Diary is a private, account-free journaling app. It runs in the browser and in the `journal-android` app and stores entries locally in IndexedDB. Core journaling requires no server.
 
 ## Run locally
 
@@ -20,7 +20,11 @@ npm run preview
 
 Open the URL printed by Vite. For production, deploy `dist/` at the root of an HTTPS origin and route navigation requests to `index.html`. Give the service worker time to finish its first install before going offline. See [Vite's Node requirements](https://vite.dev/guide/).
 
-## Open Journal on your phone over Wi-Fi
+## Build the Android APK
+
+From the repository root, run `./gradlew.bat :journal-android:assembleDebug` on Windows. The APK is written to `journal-android/build/outputs/apk/debug/journal-android-debug.apk`. Install it over the previous web-based Journal APK to keep the existing on-device diary.
+
+## Open VB Diary on your phone over Wi-Fi
 
 Use a trusted home network with both devices connected. The host serves only `dist/`; the sync API is separate. Keep this terminal and the PC running while the phone opens Journal for the first time.
 
@@ -42,12 +46,15 @@ Windows Firewall or guest Wi-Fi client isolation may prevent the phone from reac
 
 For private access outside the Wi-Fi network, the same server can listen on its default loopback address behind Tailscale Serve. Use `npm run serve` with the LAN environment variables unset, then run `tailscale serve --bg http://127.0.0.1:4180` in an elevated Windows terminal on an authenticated tailnet. [Tailscale Serve setup](https://tailscale.com/docs/reference/tailscale-cli/serve)
 
-## Use Journal
+## Use VB Diary
 
-- Complete the three onboarding screens, then start writing. Entries save locally as you type. Add files with the attachment picker, by dropping them onto the editor, or by pasting an image.
+- Open Calendar or tap **+**, then select a date. The **Today** shortcut sits directly below the calendar. Dates are displayed as DD/MM/YYYY.
+- Each date opens one editable entry. Entries save as you type and a new date is saved after you write journal text. The editor keeps timestamps internally and shows the date alone.
+- Add files with the compact attachment picker, by dropping them onto the editor, or by pasting an image. Open **Details** to edit metadata.
 - Use Calendar, Timeline, Map, Gallery, On this day, Search, and Stats to browse entries. Use Settings → Writing for templates, default tags, and trackers.
 - Open Settings → Privacy to set a password or PIN, register a supported device passkey, or enable the encrypted vault. The vault requires its own password to unlock.
-- Open Settings → Data to export, import, sync, or restore an entry from Recently deleted. Import previews entries, tags, attachments, and duplicates before writing data.
+- Open Settings → Data to export, import, or sync. Import previews entries, tags, attachments, and duplicates before writing data.
+- The update combines existing entries for the same date and carries over their text and attachments. It restores any entries still in the old Recently deleted bin. The editor has no entry delete action.
 - Use Ctrl/Cmd+K for the command palette. Open `/design` for the living design guide.
 
 ## Demo and verification
@@ -67,7 +74,7 @@ Playwright writes light and dark screen captures and failure traces to `test-res
 
 ## Archive format
 
-The Journal JSON envelope has `schemaVersion: 1` and arrays for `entries`, `tags`, `people`, `templates`, and `attachments`. Entry IDs are opaque strings and dates and times are ISO local calendar values. Timestamps are Unix milliseconds. Entry content is TipTap JSON and plain text. Blob bytes are base64 in JSON and stored as `media/<attachment-id>` in ZIP next to `journal.json`. Send entire ZIP files without renaming paths inside them. Imports merge by ID and skip entries already recorded on the device.
+The Journal JSON envelope has `schemaVersion: 1` and arrays for `entries`, `tags`, `people`, `templates`, and `attachments`. Entry IDs are opaque strings and dates and times are ISO local calendar values. Timestamps are Unix milliseconds. Entry content is TipTap JSON and plain text. Blob bytes are base64 in JSON and stored as `media/<attachment-id>` in ZIP next to `journal.json`. Send entire ZIP files without renaming paths inside them. Imports match existing entries by ID and combine distinct entries for the same date.
 
 Encrypted exports append `.journalenc`. The binary envelope starts with the eight ASCII bytes `JOURNAL1`, then a 16-byte salt, a 12-byte IV, and AES-256-GCM ciphertext with its authentication tag. The password is derived with PBKDF2-HMAC-SHA256 and 600,000 iterations. Use JSON or ZIP for restorable encrypted backups.
 

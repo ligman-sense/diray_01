@@ -12,9 +12,7 @@ async function onboard(page: Page) {
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Open journal" }).click();
-  await expect(
-    page.getByRole("heading", { name: "A moment for yourself." }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Calendar" })).toBeVisible();
 }
 
 async function configure(page: Page, encryptionPassword: string) {
@@ -90,7 +88,7 @@ test("Atlas sync keeps the journal encrypted and restores it on a fresh device",
   }
   await stub(page);
   await onboard(page);
-  await page.getByRole("button", { name: "Write an entry" }).click();
+  await page.getByRole("button", { name: "Today" }).click();
   await page.getByRole("textbox", { name: "Entry title" }).fill("Atlas memory");
   const editor = page.getByRole("textbox", { name: "Journal text" });
   await editor.click();
