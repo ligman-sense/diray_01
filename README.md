@@ -1,4 +1,4 @@
-# VB Diary
+# VB Diary v2
 
 A private, local-first diary for Android and the web. Entries stay on your device, save as you write, and need no account.
 
@@ -8,6 +8,12 @@ A private, local-first diary for Android and the web. Entries stay on your devic
 
 Download the APK above, open it on your Android device, and allow installation when prompted. The APK is a debug-signed build for direct installation and testing.
 
+## What’s new in 2.0.0
+
+- Import and export portable VB Diary JSON with the original entry dates.
+- Move your diary using local files and restore a complete ZIP backup with attachments.
+- Set and enter a four-digit app lock PIN with the in-app keypad.
+
 ## What’s included
 
 - Calendar-first entry selection with one editable entry per date
@@ -15,7 +21,7 @@ Download the APK above, open it on your Android device, and allow installation w
 - Rich text editing and file attachments
 - Local storage that works offline
 - The VB Diary app icon and Android app name
-- A browser version with import, export, encrypted backups, and optional sync
+- A browser version with import, export, and encrypted backups
 
 The Android app and browser version keep separate local data. To move browser entries to Android, export a ZIP backup from the browser and import it on the target device.
 
@@ -59,11 +65,11 @@ Run checks with `npm run lint`, `npm run build`, `npm run test`, and `npm run e2
 | --- | --- |
 | `journal-android/` | Android app that bundles the VB Diary web interface |
 | `journal-web/` | React, TypeScript, and Vite web app and PWA |
-| `backend/` | Optional Express and MongoDB encrypted archive sync API |
+| `backend/` | Historical Express and MongoDB service |
 | `app/` | Older native Compose and Room diary project |
 
 See [the web app guide](journal-web/README.md) and [the backend API guide](docs/API.md) for project-specific instructions.
 
 ## Privacy and current scope
 
-VB Diary stores entries locally. The browser app supports encrypted archive backups and optional sync providers. The Android wrapper currently uses its own local web storage. Browser-only integrations and browser permission features may not be available in the Android wrapper. The optional backend is not required for writing.
+VB Diary stores entries locally. The browser app supports encrypted archive backups. The Android wrapper currently uses its own local web storage. Browser-only integrations and browser permission features may not be available in the Android wrapper. Transfers use files you choose.

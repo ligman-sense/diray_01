@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { exportArchive, readArchive, richHTML, type Archive } from "./archive";
 import { importFiles, rowsCSV } from "./importers";
-import { mergeEntries } from "./sync";
+import { planPortable } from "./portable";
 import { openFile, sealFile } from "../data/crypto";
 import { paragraph, type Entry } from "../data/types";
 import { createIndex, searchEntries, statistics } from "../features/queries";
@@ -85,13 +85,20 @@ it("searches prefixes with metadata and filters by date and attachment", () => {
   ).toEqual(["test"]);
   expect(statistics(entries, "2026-04-03").current).toBe(2);
 });
-it("chooses the newer update, records competing changes and honors tombstones", () => {
-  const local = entry(),
-    remote = { ...entry("test", "2026-04-03", 3), title: "New" };
-  const result = mergeEntries([local], [remote], 1);
-  expect(result.entries).toEqual([remote]);
-  expect(result.conflicts).toHaveLength(1);
-  expect(mergeEntries([local], [remote], 1, ["test"]).entries).toEqual([]);
+it("round trips portable JSON and appends distinct entries in file order", async () => {
+  const exported = await exportArchive("portable", archive);
+  const raw = JSON.parse(await exported.text());
+  raw.entries.push({ date: "2026-04-03", text: "Second" },
+    { date: "2026-02-30", text: "Invalid" },
+    { date: "2024-02-29", text: "Leap day" });
+  const { portable } = await importFiles("portable", [new File([JSON.stringify(raw)], "diary.json")]);
+  expect(portable.invalid).toBe(1);
+  const plan = planPortable(portable.entries, [], []);
+  expect(plan.entries.map((e) => e.date)).toEqual(["2026-04-03", "2024-02-29"]);
+  expect(plan.entries[0].plainText).toBe("Quiet lavender market\n\nSecond");
+  expect(plan.entries[0].title).toBe("Harbor");
+  expect(plan.entries[0].createdAt).toBe(1);
+  expect(planPortable(portable.entries, plan.entries, plan.accepted).duplicates).toBe(3);
 });
 it("authenticates archive bytes and rejects a different password", async () => {
   const sealed = await sealFile(

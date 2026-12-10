@@ -8,6 +8,7 @@ import { Button, Check, Input, Select } from "../design/ui";
 import { Heading, useEntries } from "../features/Views";
 import { importFiles, sources, type Source } from "./importers";
 import type { Archive, Format } from "./archive";
+import { planPortable } from "./portable";
 import { download } from "./download";
 export async function collect(
   entries: Archive["entries"],
@@ -104,7 +105,7 @@ export function ExportPage() {
           rating: options.rating ? e.rating : undefined,
           weather: options.weather ? e.weather : undefined,
         })),
-        options.attachments,
+        options.attachments && options.format !== "portable",
       );
       if (!options.tags) {
         archive.tags = [];
@@ -142,7 +143,7 @@ export function ExportPage() {
         if (
           await download(
             blob,
-            "journal." + options.format + (password ? ".journalenc" : ""),
+            "journal." + (options.format === "portable" ? "json" : options.format) + (password ? ".journalenc" : ""),
           )
         ) {
           notify(
@@ -174,7 +175,8 @@ export function ExportPage() {
         >
           {Object.entries({
             zip: "ZIP backup",
-            json: "Journal JSON",
+            portable: "VB Diary JSON",
+            json: "Legacy Journal JSON",
             pdf: "PDF",
             docx: "Word document",
             html: "Web page",
@@ -310,6 +312,7 @@ export function ImportPage() {
   const [error, setError] = useState("");
   const [result, setResult] =
     useState<Awaited<ReturnType<typeof importFiles>>>();
+  const [merges, setMerges] = useState<string[]>([]);
   const [duplicates, setDuplicates] = useState(0);
   async function preview() {
     setError("");
@@ -329,7 +332,12 @@ export function ImportPage() {
       const found = await db.entries.bulkGet(
         parsed.archive.entries.map((e) => e.id),
       );
-      setDuplicates(found.filter(Boolean).length);
+      const dates = [...new Set(parsed.portable.entries.map((entry) => entry.date))];
+      const local = dates.length ? await db.entries.where("date").anyOf(dates).toArray() : [];
+      const history = await db.sync.get("portable-imports");
+      const plan = planPortable(parsed.portable.entries, local, history?.conflicts ?? []);
+      setMerges(plan.merges);
+      setDuplicates(found.filter(Boolean).length + plan.duplicates);
       setResult(parsed);
     } catch {
       setError(
@@ -366,8 +374,20 @@ export function ImportPage() {
           await addMissing(archive.tags, db.tags);
           await addMissing(archive.people, db.people);
           await addMissing(archive.templates, db.templates);
-          await reconcileDays(entries, archive.attachments);
-          return entries.length;
+          if (entries.length || archive.attachments.length)
+            await reconcileDays(entries, archive.attachments);
+          const dates = [...new Set(result.portable.entries.map((entry) => entry.date))];
+          if (!dates.length) return entries.length;
+          const local = await db.entries.where("date").anyOf(dates).toArray();
+          const history = await db.sync.get("portable-imports");
+          const prior = history?.conflicts ?? [];
+          const plan = planPortable(result.portable.entries, local, prior);
+          if (plan.accepted.length) {
+            await addMissing(result.portable.tags, db.tags);
+            await db.entries.bulkPut(plan.entries);
+            await db.sync.put({ id: "portable-imports", cursor: 0, conflicts: [...prior, ...plan.accepted] });
+          }
+          return entries.length + plan.accepted.length;
         },
       );
       notify(imported + " entries imported");
@@ -429,7 +449,8 @@ export function ImportPage() {
           <section className="stack">
             <h2>Import preview</h2>
             <p>
-              {result.archive.entries.length} entries ·{" "}
+              {result.archive.entries.length + result.portable.entries.length} valid records ·{" "}
+              {result.portable.invalid} invalid records ·{" "}
               {result.archive.tags.length} tags ·{" "}
               {result.archive.attachments.length} attachments
             </p>
@@ -437,12 +458,13 @@ export function ImportPage() {
               {duplicates} existing entries will be skipped. Entries for the
               same date are combined.
             </p>
+            {merges.length > 0 && <p>Dates to merge: {merges.map(displayDate).join(", ")}</p>}
             {result.warnings.map((warning, i) => (
               <p key={i}>{warning}</p>
             ))}
             <Button
               variant="primary"
-              disabled={busy || !result.archive.entries.length}
+              disabled={busy || result.archive.entries.length + result.portable.entries.length <= duplicates}
               onClick={() => void apply()}
             >
               Import entries

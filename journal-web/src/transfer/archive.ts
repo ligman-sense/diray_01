@@ -1,3 +1,4 @@
+import { exportPortable } from "./portable";
 import { displayDate } from "../data/days";
 import JSZip from "jszip";
 import type {
@@ -18,7 +19,7 @@ export type Archive = {
   settings?: Partial<Settings>;
   deletedIds?: string[];
 };
-export type Format = "txt" | "html" | "json" | "zip" | "pdf" | "docx";
+export type Format = "portable" | "txt" | "html" | "json" | "zip" | "pdf" | "docx";
 export type ExportOptions = { cover?: boolean; pageNumbers?: boolean };
 export const escapeHTML = (value: string) =>
   value.replace(
@@ -135,6 +136,7 @@ export async function exportArchive(
   options: ExportOptions = {},
   progress: (value: number) => void = () => {},
 ): Promise<Blob> {
+  if (format === "portable") return exportPortable(archive);
   const entries = ordered(archive.entries);
   const byEntry = new Map<string, Attachment[]>();
   for (const file of archive.attachments)

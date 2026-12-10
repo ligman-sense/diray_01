@@ -352,3 +352,11 @@ progress::-moz-progress-bar {
   display: grid;
   place-items: center;
 }
+
+.pin-pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.pin-pad button { min-height: 48px; }
+.pin-pad button:nth-child(10) { grid-column: 2; }

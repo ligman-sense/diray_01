@@ -8,10 +8,10 @@ export function displayDate(date: string) {
 
 export const dayPath = (date: string) => "/day/" + date;
 
-export function combineDays(entries: Entry[], attachments: Attachment[]) {
+export function combineDays(entries: Entry[], attachments: Attachment[], inInputOrder = false) {
   const days = new Map<string, Entry>();
   const aliases = new Map<string, string>();
-  const ordered = [...entries].sort(
+  const ordered = inInputOrder ? entries : [...entries].sort(
     (a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id),
   );
   for (const entry of ordered) {

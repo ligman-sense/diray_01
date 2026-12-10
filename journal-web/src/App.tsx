@@ -41,7 +41,6 @@ const ExportPage = lazy(() =>
 const ImportPage = lazy(() =>
   import("./transfer/Transfer").then((m) => ({ default: m.ImportPage })),
 );
-const SyncPage = lazy(() => import("./transfer/SyncPage"));
 class ShareDB extends Dexie {
   shares!: Table<
     { id: string; title: string; text: string; files: File[] },
@@ -262,7 +261,6 @@ export default function App() {
                 <Route path="/demo" element={<Demo />} />
                 <Route path="/export" element={<ExportPage />} />
                 <Route path="/import" element={<ImportPage />} />
-                <Route path="/sync" element={<SyncPage />} />
                 <Route path="/design" element={<Guide />} />
                 <Route
                   path="*"

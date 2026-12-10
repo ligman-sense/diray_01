@@ -1,3 +1,4 @@
+import { isPortable, readPortable } from "./portable";
 import JSZip from "jszip";
 import { marked } from "marked";
 import {
@@ -12,6 +13,7 @@ import { readArchive, type Archive } from "./archive";
 export type Source =
   | "auto"
   | "journal"
+  | "portable"
   | "dayone"
   | "journey"
   | "daylio"
@@ -23,6 +25,7 @@ export type Source =
   | "text";
 export const sources: Record<Source, string> = {
   auto: "Detect source",
+  portable: "VB Diary JSON",
   journal: "Journal JSON or ZIP",
   dayone: "Day One",
   journey: "Journey",
@@ -322,9 +325,21 @@ export async function importFiles(source: Source, files: File[]) {
     attachments: [],
   };
   const warnings: string[] = [];
+  const portable = { entries: [] as Entry[], tags: [] as Tag[], invalid: 0 };
   for (const file of files) {
     try {
       const ext = file.name.split(".").at(-1)?.toLowerCase();
+      if (source === "portable" || (source === "auto" && ext === "json")) {
+        const json: unknown = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+        if (source === "portable" || isPortable(json)) {
+          const parsed = await readPortable(json);
+          portable.entries.push(...parsed.entries);
+          portable.tags.push(...parsed.tags);
+          portable.invalid += parsed.invalid.length;
+          warnings.push(...parsed.invalid.map((message) => file.name + ": " + message));
+          continue;
+        }
+      }
       let mode = source;
       if (mode === "auto")
         mode =
@@ -440,5 +455,6 @@ export async function importFiles(source: Source, files: File[]) {
       attachments: unique(result.attachments),
     },
     warnings,
+    portable: { ...portable, tags: unique(portable.tags) },
   };
 }

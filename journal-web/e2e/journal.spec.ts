@@ -52,22 +52,19 @@ test("app lock hides entries and verifies the PIN", async ({ page }) => {
   await setup(page);
   await page.goto("/settings");
   await page.getByRole("button", { name: "Privacy", exact: true }).click();
-  await page.getByRole("button", { name: "Set password or PIN" }).click();
-  await page.getByLabel("Password or PIN", { exact: true }).fill("420764");
-  await page.getByLabel("Confirm password or PIN").fill("420764");
-  await page.getByRole("button", { name: "Enable lock" }).click();
+  const enter = async (pin: string) => {
+    for (const digit of pin) await page.getByRole("button", { name: digit, exact: true }).click();
+  };
+  await page.getByRole("button", { name: "Set PIN", exact: true }).click();
+  await enter("4207");
+  await expect(page.getByRole("group", { name: "Confirm PIN" })).toBeVisible();
+  await enter("4207");
   await page.getByRole("button", { name: "Lock now" }).click();
-  await expect(
-    page.getByRole("heading", { name: "VB Diary is locked" }),
-  ).toBeVisible();
-  await page.getByLabel("Password or PIN").fill("420765");
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "VB Diary is locked" })).toBeVisible();
+  await enter("4208");
   await expect(page.getByRole("alert")).toContainText("didn’t match");
-  await page.getByLabel("Password or PIN").fill("420764");
-  await page.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Settings", exact: true }),
-  ).toBeVisible();
+  await enter("4207");
+  await expect(page.getByRole("heading", { name: "VB Diary is locked" })).toHaveCount(0);
 });
 test("installed shell works when offline", async ({ page, context }) => {
   await setup(page);
@@ -98,7 +95,6 @@ const screens = [
   ["settings", "/settings"],
   ["export", "/export"],
   ["import", "/import"],
-  ["sync", "/sync"],
   ["design", "/design"],
 ];
 for (const theme of ["light", "dark"] as const)
@@ -365,4 +361,39 @@ test("calendar opens one editable entry per date without saving an empty draft",
   await page.goto("/timeline");
   await expect(page.locator("article.entry-card")).toHaveCount(1);
   await expect(page.getByText("Updated page.")).toBeVisible();
+});
+
+test("imports portable dates, previews merges and skips a repeated file", async ({ page }) => {
+  await setup(page);
+  await page.goto("/import");
+  await page.getByLabel("Source").selectOption("portable");
+  const file = {
+    name: "diary.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      format: "vb-diary-migration",
+      version: 1,
+      entries: [
+        { date: "2024-03-16", text: "First entry" },
+        { date: "2024-03-16", text: "Second entry" },
+        { date: "2024-03-17", text: "Next day" },
+        { date: "2024-02-30", text: "Invalid date" },
+      ],
+    })),
+  };
+  await page.getByLabel("Journal files").setInputFiles(file);
+  await page.getByRole("button", { name: "Preview import" }).click();
+  await expect(page.getByText(/3 valid records.*1 invalid records/)).toBeVisible();
+  await expect(page.getByText("Dates to merge: 16/03/2024")).toBeVisible();
+  await page.getByRole("button", { name: "Import entries" }).click();
+  await expect(page.getByText("3 entries imported")).toBeVisible();
+  await page.getByRole("button", { name: "Preview import" }).click();
+  await expect(page.getByText(/3 existing entries will be skipped/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Import entries" })).toBeDisabled();
+  await page.goto("/day/2024-03-16");
+  const body = page.getByRole("textbox", { name: "Journal text" });
+  await expect(body).toContainText("First entry");
+  await expect(body).toContainText("Second entry");
+  await page.goto("/day/2024-03-17");
+  await expect(body).toHaveText("Next day");
 });

@@ -329,11 +329,11 @@ export default function SettingsPage({ settings }: { settings: Settings }) {
       {panel === "Data" && (
         <section className="card stack">
           <h2>Journal data</h2>
+          <p className="muted small">VB Diary 2.0.0</p>
           <div className="row">
             {[
               ["export", "Export and backup"],
               ["import", "Import and restore"],
-              ["sync", "Sync"],
             ].map(([path, label]) => (
               <Link className="button secondary" key={path} to={"/" + path}>
                 {label}
