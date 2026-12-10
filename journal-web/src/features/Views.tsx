@@ -3,15 +3,13 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   BookOpen,
   ChartNoAxesCombined,
-  ChevronLeft,
-  ChevronRight,
   History,
   Images,
   Plus,
   Search as SearchIcon,
   Star,
 } from "lucide-react";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { db, saveEntry } from "../data/db";
 import { dayPath, displayDate } from "../data/days";
@@ -269,121 +267,146 @@ export function Today({ settings }: { settings: Settings }) {
     </section>
   );
 }
+function calendarMonth(year: number, month: number) {
+  const date = new Date(0);
+  date.setFullYear(year, month, 1);
+  date.setHours(12, 0, 0, 0);
+  return date;
+}
+
 export function Calendar({ settings }: { settings: Settings }) {
   const entries = useEntries();
   const [params] = useSearchParams();
-  const requested = params.get("date");
-  const [selected, setSelected] = useState(() =>
-    requested &&
-    /^\d{4}-\d{2}-\d{2}$/.test(requested) &&
-    !Number.isNaN(Date.parse(requested))
-      ? requested
-      : localDate(),
-  );
-  const [start, setStart] = useState<number>();
   const nav = useNavigate();
-  const month = dateObject(selected.slice(0, 7) + "-01");
-  const offset = (month.getDay() + (settings.monday ? 6 : 0)) % 7;
-  const count = new Date(
-    month.getFullYear(),
-    month.getMonth() + 1,
-    0,
-  ).getDate();
+  const today = localDate();
+  const requested = params.get("date");
+  const initialMonth =
+    requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) &&
+    !Number.isNaN(Date.parse(requested))
+      ? requested.slice(0, 7)
+      : today.slice(0, 7);
+  const [jump, setJump] = useState<{ month: string }>();
+  const anchor = jump?.month ?? initialMonth;
+  const scroller = useRef<HTMLDivElement>(null);
+  const anchorMonth = useRef<HTMLElement>(null);
   const indexed = useMemo(
     () => new Set(entries.map((entry) => entry.date)),
     [entries],
   );
-  const adjust = (delta: number) =>
-    setSelected(
-      localDate(new Date(month.getFullYear(), month.getMonth() + delta, 1)),
-    );
+  const months = useMemo(() => {
+    const [year, month] = anchor.split("-").map(Number);
+    return Array.from({ length: 25 }, (_, i) =>
+      calendarMonth(year, month - 1 + i - 12),
+    ).filter((date) => date.getFullYear() >= 1 && date.getFullYear() <= 9999);
+  }, [anchor]);
+  useLayoutEffect(() => {
+    const viewport = scroller.current;
+    const month = anchorMonth.current;
+    if (viewport && month)
+      viewport.scrollTop +=
+        month.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+  }, [anchor, jump]);
+
   const weekdays = settings.monday
     ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
     : ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const choose = (date: string) => {
+  function choose(date: string) {
     const template = params.get("template");
     void nav(
       dayPath(date) +
-        (template ? "?template=" + encodeURIComponent(template) : ""),
+      (template ? "?template=" + encodeURIComponent(template) : ""),
     );
-  };
+  }
+
   return (
     <section className="page stack diary-calendar">
       <Heading
         title="Calendar"
         description="Choose a date to write or edit its entry."
       />
-      <div
-        className="card stack"
-        onTouchStart={(event) => setStart(event.touches[0]?.clientX)}
-        onTouchEnd={(event) => {
-          const end = event.changedTouches[0]?.clientX;
-          if (
-            start !== undefined &&
-            end !== undefined &&
-            Math.abs(end - start) > 65
-          )
-            adjust(end < start ? 1 : -1);
-          setStart(undefined);
-        }}
-      >
-        <div className="row spread">
-          <IconButton
-            icon={ChevronLeft}
-            label="Previous month"
-            onClick={() => adjust(-1)}
+      <div className="calendar-picker">
+        <div className="calendar-picker-tools row spread">
+          <Input
+            type="month"
+            label="Jump to month"
+            value={anchor}
+            onChange={(event) => {
+              if (/^\d{4}-(0[1-9]|1[0-2])$/.test(event.target.value))
+                setJump({ month: event.target.value });
+            }}
           />
-          <h2>
-            {month.toLocaleDateString("en", { month: "long", year: "numeric" })}
-          </h2>
-          <IconButton
-            icon={ChevronRight}
-            label="Next month"
-            onClick={() => adjust(1)}
-          />
+          <div className="calendar-key muted small">
+            <span aria-hidden="true" /> Entry written
+          </div>
         </div>
-        <Input
-          type="month"
-          label="Jump to month"
-          value={selected.slice(0, 7)}
-          onChange={(event) => {
-            if (/^\d{4}-\d{2}$/.test(event.target.value))
-              setSelected(event.target.value + "-01");
-          }}
-        />
-        <div className="cal-grid">
+        <div className="cal-grid calendar-weekdays" aria-hidden="true">
           {weekdays.map((day) => (
-            <span className="muted small" key={day}>
-              {day}
-            </span>
+            <span key={day}>{day}</span>
           ))}
-          {Array.from({ length: offset + count }, (_, i) => {
-            if (i < offset) return <span key={i} />;
-            const date = moveDay(localDate(month), i - offset);
-            const hasEntry = indexed.has(date);
+        </div>
+        <div
+          className="calendar-months"
+          ref={scroller}
+          role="region"
+          aria-label="Calendar months"
+          tabIndex={0}
+        >
+          {months.map((month) => {
+            const key =
+              String(month.getFullYear()).padStart(4, "0") +
+              "-" +
+              String(month.getMonth() + 1).padStart(2, "0");
+            const offset = (month.getDay() + (settings.monday ? 6 : 0)) % 7;
+            const end = calendarMonth(month.getFullYear(), month.getMonth() + 1);
+            end.setDate(0);
+            const total = end.getDate();
+            const cells = Math.ceil((offset + total) / 7) * 7;
             return (
-              <Button
-                key={date}
-                variant="ghost"
-                className={
-                  (hasEntry ? "has-entries " : "") +
-                  (date === localDate() ? "today-cell" : "")
-                }
-                aria-label={
-                  displayDate(date) +
-                  (hasEntry ? ", edit entry" : ", write entry")
-                }
-                onClick={() => choose(date)}
+              <section
+                className="calendar-month"
+                key={key}
+                ref={key === anchor ? anchorMonth : undefined}
+                aria-labelledby={"month-" + key}
               >
-                {Number(date.slice(-2))}
-                {hasEntry && <span className="date-dot" />}
-              </Button>
+                <h2 id={"month-" + key}>
+                  {month.toLocaleDateString("en", {
+                    month: "long",
+                    year: "numeric",
+                  })}
+                </h2>
+                <div className="cal-grid">
+                  {Array.from({ length: cells }, (_, i) => {
+                    const day = i - offset + 1;
+                    if (day < 1 || day > total)
+                      return (
+                        <span key={i} className="calendar-blank" aria-hidden="true" />
+                      );
+                    const date = key + "-" + String(day).padStart(2, "0");
+                    const hasEntry = indexed.has(date);
+                    return (
+                      <Button
+                        key={i}
+                        variant="ghost"
+                        className={hasEntry ? "has-entries" : undefined}
+                        aria-current={date === today ? "date" : undefined}
+                        aria-label={
+                          displayDate(date) + (hasEntry ? ", edit entry" : ", write entry")
+                        }
+                        onClick={() => choose(date)}
+                      >
+                        <span>{day}</span>
+                      </Button>
+                    );
+                  })}
+                </div>
+              </section>
             );
           })}
         </div>
-        <div className="row">
-          <Button variant="secondary" onClick={() => choose(localDate())}>
-            Today
+        <div className="calendar-picker-footer row spread">
+          <Button variant="secondary" onClick={() => choose(today)}>Today</Button>
+          <Button variant="ghost" onClick={() => setJump({ month: today.slice(0, 7) })}>
+            Show current month
           </Button>
         </div>
       </div>

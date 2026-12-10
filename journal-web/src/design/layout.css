@@ -233,25 +233,75 @@
   gap: var(--space-1);
   text-align: center;
 }
-.cal-grid .button {
-  padding: var(--space-1);
+.calendar-picker {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: var(--space-2);
+}
+.calendar-picker-tools,
+.calendar-picker-footer {
+  padding: var(--space-2);
+}
+.calendar-key {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.calendar-key span {
+  width: 12px;
+  height: 12px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+.calendar-weekdays {
+  padding-block: var(--space-3) var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.calendar-months {
+  height: clamp(235px, 53dvh, 660px);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+}
+.calendar-month {
+  padding-bottom: var(--space-4);
+}
+.calendar-month h2 {
+  text-align: center;
+  padding: var(--space-3) var(--space-2);
+  font-size: var(--text-lg);
+}
+.calendar-month .cal-grid .button,
+.calendar-blank {
   min-width: 0;
+  min-height: 44px;
+  height: clamp(44px, 11vw, 76px);
+  border-radius: var(--radius-sm);
+  background: var(--subtle);
+}
+.calendar-month .cal-grid .button {
+  padding: 0;
+  font-size: var(--text-md);
+}
+.calendar-month .cal-grid .has-entries {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.calendar-blank {
+  opacity: 0.42;
+}
+.calendar-month .cal-grid .button:hover {
+  box-shadow: inset 0 0 0 2px currentColor;
+}
+.calendar-month .cal-grid [aria-current="date"] > span {
   display: grid;
-  gap: 0;
-  justify-items: center;
-}
-.cal-grid .has-entries {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.cal-grid .today-cell {
-  border-color: var(--accent);
-}
-.date-dot {
-  width: 5px;
-  height: 5px;
-  background: currentColor;
-  border-radius: 100%;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 2px solid currentColor;
+  border-radius: var(--radius-full);
 }
 .calendar-split {
   display: grid;

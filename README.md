@@ -10,6 +10,8 @@ Download the APK above, open it on your Android device, and allow installation w
 
 ## What’s new in 2.0.0
 
+- Scroll through months with weekdays fixed above the grid. Days with entries use your theme’s accent color, and today has a ring. Tap a date to open its entry or start writing.
+
 - Import and export portable VB Diary JSON with the original entry dates.
 - Move your diary using local files and restore a complete ZIP backup with attachments.
 - Set and enter a four-digit app lock PIN with the in-app keypad.
