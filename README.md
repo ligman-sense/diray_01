@@ -4,14 +4,17 @@ A private, local-first diary for Android and the web. Entries stay on your devic
 
 ## Download for Android
 
-### [⬇ Download VB Diary APK](downloads/VB-Diary.apk)
+### [Download VB-Diary.apk](https://github.com/ligman-sense/diray_01/raw/refs/heads/main/downloads/VB-Diary.apk)
 
 Download the APK above, open it on your Android device, and allow installation when prompted. The APK is a debug-signed build for direct installation and testing.
 
 ## What’s new in 2.0.0
 
-- Scroll through months with weekdays fixed above the grid. Days with entries use your theme’s accent color, and today has a ring. Tap a date to open its entry or start writing.
+- Use a full-width calendar and a single compact title per section. The calendar remembers the last date you opened.
+- Move between saved entries with Previous and Next. The Android editor stays at device width and shows Bold and Italic above the keyboard.
+- Enter a four-digit PIN on the keypad at the bottom of the unlock screen. It submits automatically after the fourth digit.
 
+- Scroll through months with weekdays fixed above the grid. Days with entries use your theme’s accent color, and today has a ring. Tap a date to open its entry or start writing.
 - Import and export portable VB Diary JSON with the original entry dates.
 - Move your diary using local files and restore a complete ZIP backup with attachments.
 - Set and enter a four-digit app lock PIN with the in-app keypad.

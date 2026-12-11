@@ -61,6 +61,8 @@ test("app lock hides entries and verifies the PIN", async ({ page }) => {
   await enter("4207");
   await page.getByRole("button", { name: "Lock now" }).click();
   await expect(page.getByRole("heading", { name: "VB Diary is locked" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with PIN" })).toHaveCount(0);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
   await enter("4208");
   await expect(page.getByRole("alert")).toContainText("didn’t match");
   await enter("4207");
@@ -113,6 +115,15 @@ for (const theme of ["light", "dark"] as const)
     for (const [name, path] of screens) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      await expect(page.getByLabel("Loading journal", { exact: true })).toHaveCount(0);
+      await expect(page.locator("#main .page > .skeleton[aria-label=Loading]")).toHaveCount(0);
+      if (name === "settings") {
+        await expect(page.getByRole("group", { name: "Settings sections" })).toBeVisible();
+      }
+      if (name === "timeline") {
+        await expect(page.getByRole("link", { name: /First light at the harbor/ }).first()).toBeVisible();
+        await expect(page.locator(".entry-card-actions img").first()).toBeVisible();
+      }
       await page.evaluate(() => document.fonts.ready.then(() => true));
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth),
@@ -325,6 +336,8 @@ test("calendar opens one editable entry per date without saving an empty draft",
   await page.clock.setFixedTime(new Date("2026-12-07T12:00:00Z"));
   await setup(page);
   await expect(page).toHaveTitle("VB Diary");
+  await expect(page.getByRole("heading", { name: "Calendar", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "December 2026" })).toBeInViewport();
   await page
     .getByRole("button", { name: "New entry", exact: true })
     .filter({ visible: true })

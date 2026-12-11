@@ -12,7 +12,7 @@ import {
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { db, saveEntry } from "../data/db";
-import { dayPath, displayDate } from "../data/days";
+import { dayPath, displayDate, lastEntryDateKey } from "../data/days";
 import {
   dateObject,
   localDate,
@@ -57,7 +57,7 @@ export function Heading({
   action?: ReactNode;
 }) {
   return (
-    <header className="row spread">
+    <header className={"page-heading row spread" + (action ? " with-action" : "")}>
       <div className="stack">
         <h1 className="page-title">{title}</h1>
         {description && <p className="muted page-lead">{description}</p>}
@@ -122,7 +122,7 @@ export function EntryCard({
           </div>
         )}
       </Link>
-      <div className="entry-actions stack">
+      <div className="entry-card-actions row">
         {image && (
           <Link to={"/entry/" + entry.id} aria-label="Open entry photo">
             <AttachmentMedia file={image} />
@@ -279,7 +279,8 @@ export function Calendar({ settings }: { settings: Settings }) {
   const [params] = useSearchParams();
   const nav = useNavigate();
   const today = localDate();
-  const requested = params.get("date");
+  const lastOpened = localStorage.getItem(lastEntryDateKey);
+  const requested = params.get("date") ?? lastOpened;
   const initialMonth =
     requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) &&
     !Number.isNaN(Date.parse(requested))
@@ -302,9 +303,7 @@ export function Calendar({ settings }: { settings: Settings }) {
   useLayoutEffect(() => {
     const viewport = scroller.current;
     const month = anchorMonth.current;
-    if (viewport && month)
-      viewport.scrollTop +=
-        month.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+    if (viewport && month) viewport.scrollTop = month.offsetTop;
   }, [anchor, jump]);
 
   const weekdays = settings.monday
@@ -320,10 +319,6 @@ export function Calendar({ settings }: { settings: Settings }) {
 
   return (
     <section className="page stack diary-calendar">
-      <Heading
-        title="Calendar"
-        description="Choose a date to write or edit its entry."
-      />
       <div className="calendar-picker">
         <div className="calendar-picker-tools row spread">
           <Input
@@ -335,6 +330,9 @@ export function Calendar({ settings }: { settings: Settings }) {
                 setJump({ month: event.target.value });
             }}
           />
+          {params.has("choose") && (
+            <p className="calendar-instruction muted small" role="status">Choose a date to write or edit its entry.</p>
+          )}
           <div className="calendar-key muted small">
             <span aria-hidden="true" /> Entry written
           </div>
@@ -387,7 +385,10 @@ export function Calendar({ settings }: { settings: Settings }) {
                       <Button
                         key={i}
                         variant="ghost"
-                        className={hasEntry ? "has-entries" : undefined}
+                        className={
+                          [hasEntry && "has-entries", date === lastOpened && "last-opened"]
+                            .filter(Boolean).join(" ")
+                        }
                         aria-current={date === today ? "date" : undefined}
                         aria-label={
                           displayDate(date) + (hasEntry ? ", edit entry" : ", write entry")
@@ -405,6 +406,9 @@ export function Calendar({ settings }: { settings: Settings }) {
         </div>
         <div className="calendar-picker-footer row spread">
           <Button variant="secondary" onClick={() => choose(today)}>Today</Button>
+          {lastOpened && lastOpened !== today && indexed.has(lastOpened) && (
+            <Button variant="ghost" onClick={() => choose(lastOpened)}>Continue last entry</Button>
+          )}
           <Button variant="ghost" onClick={() => setJump({ month: today.slice(0, 7) })}>
             Show current month
           </Button>

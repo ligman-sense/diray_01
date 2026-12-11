@@ -1,7 +1,6 @@
 import { motion, useReducedMotion } from "framer-motion";
 import {
   BookOpen,
-  ChevronLeft,
   Command,
   PanelLeft,
   Plus,
@@ -13,6 +12,13 @@ import { useTranslation } from "react-i18next";
 import { useUI } from "../data/ui";
 import { Button, IconButton, Input, Modal } from "../design/ui";
 import { routes } from "./registry";
+const utilityTitles: Record<string, string> = {
+  "/import": "Import",
+  "/export": "Export",
+  "/demo": "Demo journal",
+  "/design": "Design guide",
+};
+
 export function Shell({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const nav = useNavigate();
@@ -27,6 +33,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const active = routes.find(
     (r) => r.path === (pathname === "/calendar" ? "/" : pathname),
   );
+  const sectionTitle = active?.label ?? utilityTitles[pathname];
+  const onCalendar = active?.path === "/";
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
     window.addEventListener("online", update);
@@ -71,6 +79,8 @@ export function Shell({ children }: { children: ReactNode }) {
       className={
         "shell " +
         (collapsed ? "collapsed " : "") +
+        (sectionTitle ? "has-section-title " : "") +
+        (onCalendar ? "calendar-shell " : "") +
         (editing ? "editing " : "") +
         (editing && focus ? "focused" : "")
       }
@@ -126,21 +136,22 @@ export function Shell({ children }: { children: ReactNode }) {
                 onClick={toggleSidebar}
               />
             </span>
-            {editing && (
-              <IconButton
-                label="Back to calendar"
-                icon={ChevronLeft}
-                onClick={() => void nav("/")}
-              />
+            {sectionTitle ? (
+              <h1 className="top-title">{t(sectionTitle)}</h1>
+            ) : (
+              <span className="top-title">{editing ? "Entry" : "VB Diary"}</span>
             )}
-            <span className="top-title">
-              {editing ? "Entry" : active ? t(active.label) : "VB Diary"}
-            </span>
           </div>
           <div className="row">
             {!online && (
               <span className="badge">
                 <WifiOff size={14} /> Offline
+              </span>
+            )}
+            {onCalendar && (
+              <span className="calendar-new">
+                <IconButton icon={Plus} label="New entry"
+                  onClick={() => void nav("/calendar?choose=1")} />
               </span>
             )}
             <IconButton
@@ -181,14 +192,16 @@ export function Shell({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
-          <Button
-            variant="primary"
-            className="mobile-new"
-            aria-label="New entry"
-            onClick={() => void nav("/calendar?choose=1")}
-          >
-            <Plus />
-          </Button>
+          {!onCalendar && (
+            <Button
+              variant="primary"
+              className="mobile-new"
+              aria-label="New entry"
+              onClick={() => void nav("/calendar?choose=1")}
+            >
+              <Plus />
+            </Button>
+          )}
         </>
       )}
       {palette && (

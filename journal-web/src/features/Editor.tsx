@@ -10,6 +10,11 @@ import { TextStyle, Color } from "@tiptap/extension-text-style";
 import Highlight from "@tiptap/extension-highlight";
 import { TaskList, TaskItem } from "@tiptap/extension-list";
 import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  ImagePlus,
+  Tag as TagIcon,
   Bold,
   Italic,
   Underline,
@@ -31,6 +36,7 @@ import {
   MapPin,
 } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { attachFiles, db, flushEntries, newEntry, saveEntry } from "../data/db";
 import {
@@ -44,7 +50,7 @@ import {
 import { notify, useUI } from "../data/ui";
 import { Button, IconButton, Input, Modal, Select } from "../design/ui";
 import EntryContext from "../integrations/EntryContext";
-import { dayPath, displayDate } from "../data/days";
+import { dayPath, displayDate, lastEntryDateKey } from "../data/days";
 import { download } from "../transfer/download";
 import "./editor.css";
 const extensions = [
@@ -264,18 +270,20 @@ export function NewEntry({ settings }: { settings: Settings }) {
 function Tools({
   editor,
   compact = false,
+  keyboard = false,
   link,
 }: {
   editor: TipEditor;
   compact?: boolean;
+  keyboard?: boolean;
   link: () => void;
 }) {
   const bar = [
-    ["Bold", Bold, () => editor.chain().focus().toggleBold().run(), "bold"],
+    ["Bold", Bold, () => editor.chain().focus(undefined, { scrollIntoView: false }).toggleBold().run(), "bold"],
     [
       "Italic",
       Italic,
-      () => editor.chain().focus().toggleItalic().run(),
+      () => editor.chain().focus(undefined, { scrollIntoView: false }).toggleItalic().run(),
       "italic",
     ],
     [
@@ -311,18 +319,18 @@ function Tools({
   ] as const;
   return (
     <div className="toolbar row" role="group" aria-label="Text formatting">
-      {bar.slice(0, compact ? 4 : 7).map(([label, icon, run, mark]) => (
+      {bar.slice(0, keyboard ? 2 : compact ? 4 : 7).map(([label, icon, run, mark]) => (
         <IconButton
           key={label}
           label={label}
           icon={icon}
-          onMouseDown={(e) => e.preventDefault()}
+          onPointerDown={(e) => e.preventDefault()}
           onClick={run}
           aria-pressed={editor.isActive(mark)}
         />
       ))}
-      <IconButton label="Insert link" icon={Link2} onClick={link} />
-      {!compact && (
+      {!keyboard && <IconButton label="Insert link" icon={Link2} onClick={link} />}
+      {!compact && !keyboard && (
         <>
           <label className="field small">
             Text
@@ -355,6 +363,34 @@ function Tools({
     </div>
   );
 }
+function KeyboardFormatting({ editor }: { editor: TipEditor }) {
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const sync = () => {
+      const bottom = viewport
+        ? Math.max(0, document.documentElement.clientHeight - viewport.height - viewport.offsetTop)
+        : 0;
+      document.documentElement.style.setProperty("--keyboard-inset", bottom + "px");
+    };
+    sync();
+    viewport?.addEventListener("resize", sync);
+    viewport?.addEventListener("scroll", sync);
+    window.addEventListener("resize", sync);
+    return () => {
+      viewport?.removeEventListener("resize", sync);
+      viewport?.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
+      document.documentElement.style.removeProperty("--keyboard-inset");
+    };
+  }, []);
+  return createPortal(
+    <div className="keyboard-formatting no-print" aria-label="Quick formatting">
+      <Tools editor={editor} keyboard link={() => {}} />
+    </div>,
+    document.body,
+  );
+}
+
 export default function EntryRoute({ settings }: { settings: Settings }) {
   const { id } = useParams();
   const entry = useLiveQuery(async () => {
@@ -404,15 +440,48 @@ function Editor({
   const [label, setLabel] = useState("");
   const [lightbox, setLightbox] = useState<Attachment>();
   const [recording, setRecording] = useState(false);
+  const [writingFocused, setWritingFocused] = useState(false);
   const [split, setSplit] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const details = useRef<HTMLDetailsElement>(null);
   const titleInput = useRef<HTMLTextAreaElement>(null);
   const counter = useRef(0);
   const failed = useRef<Partial<Entry>>({});
   const current = useRef(initial);
   const nav = useNavigate();
   const { focus, setFocus } = useUI();
+  useEffect(() => {
+    localStorage.setItem(lastEntryDateKey, initial.date);
+  }, [initial.date]);
+  const neighbors = useLiveQuery(
+    () => Promise.all([
+      db.entries.where("date").below(initial.date).reverse()
+        .filter((value) => !value.deletedAt).first(),
+      db.entries.where("date").above(initial.date)
+        .filter((value) => !value.deletedAt).first(),
+    ]),
+    [initial.date],
+  );
+  function openPage(path: string) {
+    const save = started.current && Object.keys(failed.current).length
+      ? saveEntry(current.current, failed.current)
+      : flushEntries();
+    void save
+      .then(() => nav(path))
+      .catch(() => notify("Couldn’t save your changes. Retry saving before leaving."));
+  }
+  function revealDetails(target: string) {
+    if (details.current) details.current.open = true;
+    document.getElementById(target)?.scrollIntoView({ block: "nearest" });
+  }
+  function pickFiles(photos: boolean) {
+    const input = fileInput.current;
+    if (!input) return;
+    input.accept = photos ? "image/*" : "";
+    input.value = "";
+    input.click();
+  }
   const tags = useLiveQuery(() => db.tags.toArray(), [], []);
   const people = useLiveQuery(() => db.people.toArray(), [], []);
   const attachments = useLiveQuery(
@@ -465,6 +534,8 @@ function Editor({
         "data-placeholder": "Start writing…",
       },
     },
+    onFocus: () => setWritingFocused(true),
+    onBlur: () => setWritingFocused(false),
     onUpdate: ({ editor }) => {
       change({
         title: titleInput.current?.value.replace(/[\r\n]+/g, " ") ?? current.current.title,
@@ -638,7 +709,7 @@ function Editor({
   }
   return (
     <section
-      className={"page " + (split ? "split-view" : "")}
+      className={"page entry-page " + (split ? "split-view" : "")}
       style={
         {
           "--writing-font": settings.font,
@@ -679,7 +750,18 @@ function Editor({
           }
         }}
       >
-        <div className="row spread no-print">
+        <header className="entry-header no-print">
+          <IconButton icon={ArrowLeft} label="Back to calendar"
+            onClick={() => openPage("/calendar?date=" + entry.date)} />
+          <time dateTime={entry.date}>{displayDate(entry.date)}</time>
+          <div className="row entry-navigation">
+            <IconButton icon={ChevronLeft} label="Previous entry" disabled={!neighbors?.[0]}
+              onClick={() => neighbors?.[0] && openPage(dayPath(neighbors[0].date))} />
+            <IconButton icon={ChevronRight} label="Next entry" disabled={!neighbors?.[1]}
+              onClick={() => neighbors?.[1] && openPage(dayPath(neighbors[1].date))} />
+          </div>
+        </header>
+        <div className="entry-tools row spread no-print">
           <div className="row">
             <span className="badge" role="status">
               {saved === "Saved" && <Check size={14} />} {saved}
@@ -692,6 +774,9 @@ function Editor({
             </span>
           </div>
           <div className="row">
+            <IconButton icon={Paperclip} label="Add attachment"
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => pickFiles(false)} />
             <IconButton
               icon={Star}
               label="Favorite entry"
@@ -719,17 +804,6 @@ function Editor({
             />
           </div>
         </div>
-        <div className="row no-print">
-          <time className="badge" dateTime={entry.date}>
-            {displayDate(entry.date)}
-          </time>
-          <Button
-            variant="ghost"
-            onClick={() => void nav("/calendar?date=" + entry.date)}
-          >
-            Calendar
-          </Button>
-        </div>
         <textarea
           className="editor-title"
           rows={1}
@@ -747,7 +821,7 @@ function Editor({
             change({ title: e.currentTarget.value.replace(/[\r\n]+/g, " ") })
           }
         />
-        <div className="writing card">
+        <div className={"writing" + (writingFocused ? " writing-focused" : "")}>
           {editor && (
             <>
               <EditorContent editor={editor} />
@@ -758,40 +832,14 @@ function Editor({
                   link={() => setOverlay("link")}
                 />
               </BubbleMenu>
-              <Tools editor={editor} link={() => setOverlay("link")} />
+              <div className="inline-formatting">
+                <Tools editor={editor} link={() => setOverlay("link")} />
+              </div>
+              {writingFocused && <KeyboardFormatting editor={editor} />}
             </>
           )}
         </div>
         <div className="card stack no-print editor-extras">
-          <div className="row spread">
-            <h2>
-              Attachments
-              {attachments.length ? " (" + attachments.length + ")" : ""}
-            </h2>
-            <div className="row">
-              <IconButton
-                icon={Paperclip}
-                label="Add attachment"
-                onClick={() => {
-                  if (fileInput.current) {
-                    fileInput.current.value = "";
-                    fileInput.current.click();
-                  }
-                }}
-              />
-              <IconButton
-                icon={Mic}
-                label={recording ? "Stop recording" : "Record audio"}
-                aria-pressed={recording}
-                onClick={() => void record()}
-              />
-              <IconButton
-                icon={PenLine}
-                label="Draw attachment"
-                onClick={() => setOverlay("drawing")}
-              />
-            </div>
-          </div>
           <input
             ref={fileInput}
             type="file"
@@ -800,15 +848,10 @@ function Editor({
             onInput={(e) => add(Array.from(e.currentTarget.files ?? []))}
           />
           {recording && <p role="status">Recording audio…</p>}
-          {!attachments.length && (
-            <p className="muted small">
-              Drop files here or add a photo, recording, or drawing.
-            </p>
-          )}
           <div className="media-grid">
             {attachments.map((file, i) => (
               <div className="card stack media-tile" key={file.id}>
-                <Button onClick={() => setLightbox(file)}>
+                <Button className="entry-media-preview" onClick={() => setLightbox(file)}>
                   {/^image\/(png|jpeg|webp|gif|avif|bmp)$/i.test(file.type) ? (
                     <AttachmentMedia file={file} />
                   ) : (
@@ -838,10 +881,20 @@ function Editor({
             ))}
           </div>
         </div>
-        <details className="card editor-extras">
+        <div className="entry-actions no-print" role="group" aria-label="Entry actions">
+          <Button variant="ghost" onPointerDown={(event) => event.preventDefault()} onClick={() => pickFiles(true)}><ImagePlus /> Photo</Button>
+          <Button variant="ghost" onClick={() => revealDetails("entry-tags")}><TagIcon /> Tags</Button>
+          <Button variant="ghost" onClick={() => revealDetails("entry-rating")}><Star /> Rating</Button>
+          <Button variant="ghost" aria-pressed={recording} onClick={() => void record()}>
+            <Mic /> {recording ? "Stop audio" : "Audio"}
+          </Button>
+          <Button variant="ghost" onPointerDown={(event) => event.preventDefault()} onClick={() => pickFiles(false)}><Paperclip /> File</Button>
+          <Button variant="ghost" onClick={() => revealDetails("entry-place")}><MapPin /> Location</Button>
+        </div>
+        <details ref={details} className="card editor-extras">
           <summary>Details</summary>
           <div className="stack editor-detail-fields">
-            <div className="row mood-row">
+            <div className="row mood-row" id="entry-rating">
               <span>Mood</span>
               {[1, 2, 3, 4, 5].map((n) => (
                 <IconButton
@@ -855,7 +908,7 @@ function Editor({
                 />
               ))}
             </div>
-            <div className="row">
+            <div className="row" id="entry-tags">
               <span>Tags</span>
               {tags.map((tag) => (
                 <button
@@ -933,6 +986,7 @@ function Editor({
               </Button>
             </div>
             <Input
+              id="entry-place"
               label="Place"
               value={entry.location?.name ?? ""}
               onChange={(e) =>
@@ -945,6 +999,7 @@ function Editor({
               <MapPin />
               Use my location
             </Button>
+            <Button onClick={() => setOverlay("drawing")}><PenLine /> Draw attachment</Button>
             <EntryContext
               entry={entry}
               settings={settings}

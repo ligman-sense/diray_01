@@ -5,7 +5,6 @@ export default function Guide() {
   const [open, setOpen] = useState(false);
   return (
     <section className="page stack">
-      <h1 className="page-title">Design guide</h1>
       {["Light", "Dark"].map((theme) => (
         <section
           className={

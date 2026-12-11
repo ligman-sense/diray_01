@@ -51,29 +51,29 @@
 :root[data-theme="dark"],
 .theme-dark {
   color-scheme: dark;
-  --canvas: #171c19;
-  --paper: #202723;
-  --raised: #252e28;
-  --subtle: #303832;
-  --ink: #efeee3;
-  --muted: #b4bcb1;
-  --line: #3b463e;
-  --accent: #acd2b8;
-  --accent-ink: #172c21;
-  --accent-soft: #293d31;
+  --canvas: #19141d;
+  --paper: #241c29;
+  --raised: #302537;
+  --subtle: #392e40;
+  --ink: #f1e8f3;
+  --muted: #c3b2c7;
+  --line: #514257;
+  --accent: #e7b8e9;
+  --accent-ink: #2f1835;
+  --accent-soft: #47304c;
   --danger: #ffb5ae;
   --success: #a6d5b8;
   --warning: #f2c584;
-  --focus: #afd6bb;
-  --shadow-lg: 0 18px 60px #0d1113a0;
+  --focus: #eac4ef;
+  --shadow-lg: 0 18px 60px #100a13a0;
 }
 :root[data-accent="plum"] {
   --accent: #654375;
   --accent-soft: #eee3f0;
 }
 :root[data-theme="dark"][data-accent="plum"] {
-  --accent: #dbc2ea;
-  --accent-soft: #43354e;
+  --accent: #e7b8e9;
+  --accent-soft: #47304c;
 }
 :root[data-accent="ocean"] {
   --accent: #2d5279;

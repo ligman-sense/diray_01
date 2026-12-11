@@ -21,25 +21,40 @@ const from64 = (value: string) =>
   Uint8Array.from(atob(value), (x) => x.charCodeAt(0));
 const to64 = (value: ArrayBuffer) =>
   btoa(String.fromCharCode(...new Uint8Array(value)));
-function PinPad({ label, busy, complete }: {
+function PinPad({
+  label,
+  busy,
+  complete,
+}: {
   label: string;
   busy: boolean;
   complete: (pin: string) => void;
 }) {
   const [pin, setPin] = useState("");
   const digits = useRef("");
+  function submit(value: string) {
+    digits.current = "";
+    setPin("");
+    complete(value);
+  }
   function press(digit: string) {
     if (busy) return;
-    const next = digit === "back" ? digits.current.slice(0, -1) : digits.current + digit;
-    digits.current = next.length === 4 ? "" : next;
-    setPin(digits.current);
-    if (next.length === 4) complete(next);
+    const next = digit === "back"
+      ? digits.current.slice(0, -1)
+      : (digits.current + digit).slice(0, 4);
+    if (next.length === 4) submit(next);
+    else {
+      digits.current = next;
+      setPin(next);
+    }
   }
   return (
-    <div className="stack" role="group" aria-label={label}>
+    <div className="pin-entry stack" role="group" aria-label={label}>
       <strong>{label}</strong>
-      <div role="status" aria-label={pin.length + " of 4 digits entered"}>
-        {"●".repeat(pin.length) + "○".repeat(4 - pin.length)}
+      <div className="pin-indicators" role="status" aria-label={pin.length + " of 4 digits entered"}>
+        {Array.from({ length: 4 }, (_, index) => (
+          <span key={index} data-filled={index < pin.length} aria-hidden="true" />
+        ))}
       </div>
       <div className="pin-pad">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "back"].map((digit) => (
@@ -73,6 +88,7 @@ export function PrivacyGate({
   const [, refresh] = useState(0);
   const [obscure, setObscure] = useState(document.hidden);
   const [password, setPassword] = useState("");
+  const [usePassword, setUsePassword] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -126,8 +142,10 @@ export function PrivacyGate({
       unlocked = true;
       refresh((value) => value + 1);
       setPassword("");
+      setUsePassword(false);
       setError("");
     };
+    const legacy = !("pinLength" in credential);
     function verify(value: string) {
       if (busy) return;
       setError("");
@@ -139,28 +157,36 @@ export function PrivacyGate({
         }).finally(() => setBusy(false));
     }
     return (
-      <section className="welcome">
+      <section className="pin-unlock">
         <form
-          className="card stack"
+          className="pin-unlock-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!("pinLength" in credential)) verify(password);
+            if (legacy && usePassword) verify(password);
           }}
         >
-          <LockKeyhole />
-          <h1>VB Diary is locked</h1>
-          {"pinLength" in credential ? (
-            <PinPad label="Enter PIN" busy={busy} complete={verify} />
-          ) : <Input
-            label="Password or PIN"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />}
-          {error && <p role="alert">{error}</p>}
-          {!("pinLength" in credential) && <Button variant="primary" type="submit" loading={busy}>Unlock</Button>}
+          <div className="stack pin-unlock-heading">
+            <LockKeyhole aria-hidden="true" />
+            <h1>VB Diary is locked</h1>
+          </div>
+          {legacy && usePassword && (
+            <>
+              <Input label="Password or longer PIN" type="password" autoComplete="current-password"
+                required value={password} onChange={(e) => setPassword(e.target.value)} />
+              <Button variant="primary" type="submit" loading={busy}>Unlock</Button>
+            </>
+          )}
+          {error && <p className="pin-error" role="alert">{error}</p>}
+          {legacy && (
+            <Button type="button" variant="ghost" disabled={busy}
+              onClick={() => {
+                setUsePassword(!usePassword);
+                setPassword("");
+                setError("");
+              }}>
+              {usePassword ? "Use PIN keypad" : "Use a password or longer PIN"}
+            </Button>
+          )}
           {credential.passkey && (
             <Button
               onClick={() => {
@@ -187,6 +213,9 @@ export function PrivacyGate({
             >
               Unlock with passkey
             </Button>
+          )}
+          {!(legacy && usePassword) && (
+            <PinPad label="Enter PIN" busy={busy} complete={verify} />
           )}
         </form>
       </section>
@@ -226,11 +255,13 @@ export function LockSettings({
   const credential = useLiveQuery(() => db.credentials.get(authId), []);
   const [mode, setMode] = useState("");
   const [password, setPassword] = useState("");
+  const [usePassword, setUsePassword] = useState(false);
   const [firstPin, setFirstPin] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   function close() {
     setMode("");
+    setUsePassword(false);
     setPassword("");
     setFirstPin("");
     setError("");
@@ -246,6 +277,7 @@ export function LockSettings({
       } else if (mode === "verify" && credential) {
         await open(credential, value);
         setPassword("");
+        setUsePassword(false);
         setMode("enable");
         return;
       } else {
@@ -346,10 +378,10 @@ export function LockSettings({
             className="stack"
             onSubmit={(e) => {
               e.preventDefault();
-              if (mode !== "enable" && !(credential && "pinLength" in credential)) void submit(password);
+              if (mode !== "enable" && usePassword) void submit(password);
             }}
           >
-            {mode === "enable" || (credential && "pinLength" in credential) ? (
+            {mode === "enable" || !usePassword ? (
               <PinPad
                 label={mode === "enable" ? firstPin ? "Confirm PIN" : "Set four-digit PIN" : "Enter current PIN"}
                 busy={busy}
@@ -357,12 +389,21 @@ export function LockSettings({
               />
             ) : (
               <>
-                <Input label="Current password or PIN" type="password" value={password}
+                <Input label="Current password or longer PIN" type="password" value={password}
                   onChange={(event) => setPassword(event.target.value)} required />
                 <Button type="submit" variant="primary" loading={busy}>
                   {mode === "remove" ? "Remove lock" : "Verify current lock"}
                 </Button>
               </>
+            )}
+            {mode !== "enable" && credential && !("pinLength" in credential) && (
+              <Button type="button" variant="ghost" disabled={busy} onClick={() => {
+                setUsePassword(!usePassword);
+                setPassword("");
+                setError("");
+              }}>
+                {usePassword ? "Use PIN keypad" : "Use a password or longer PIN"}
+              </Button>
             )}
             {error && <p role="alert">{error}</p>}
           </form>

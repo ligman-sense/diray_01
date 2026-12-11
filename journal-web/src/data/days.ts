@@ -6,6 +6,8 @@ export function displayDate(date: string) {
     : date;
 }
 
+export const lastEntryDateKey = "vb-diary-last-entry-date";
+
 export const dayPath = (date: string) => "/day/" + date;
 
 export function combineDays(entries: Entry[], attachments: Attachment[], inInputOrder = false) {
